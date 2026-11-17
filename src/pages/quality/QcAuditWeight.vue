@@ -73,12 +73,6 @@ const save = () => {
   snapshot = null;
   pushToast(`「${props.plat}」权重配置已保存`);
 };
-const reset = () => {
-  byPlat.value[props.plat] = structuredClone(PLATFORM_PRESETS[props.plat]);
-  sumErr.value = false;
-  pushToast(`已恢复「${props.plat}」默认权重配置`);
-};
-
 /* 默认只读态：编辑入口进入编辑，取消回滚快照，保存成功后回到只读 */
 const editing = ref(false);
 let snapshot: AuditWeights | null = null;
@@ -111,7 +105,6 @@ const dimCn: Record<AuditDim, string> = { 商品: '商品分', 物流: '物流�
       <span class="qc-au-sec-t">权重配置</span>
       <div class="qc-au-headops">
         <template v-if="editing">
-          <button type="button" class="sg-btn sm" @click="reset">恢复默认</button>
           <button type="button" class="sg-btn sm" @click="cancelEdit">取消</button>
           <button type="button" class="sg-btn primary sm" @click="save">保存配置</button>
         </template>

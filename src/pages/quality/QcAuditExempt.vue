@@ -1,5 +1,6 @@
 <script setup lang="ts">
-/* ---------- 稽查模型配置 · 豁免机制段：平台由合并页统一下发；类型 → 条件 → 方式 逐条命中，命中后该商品当期豁免稽查评分 ---------- */
+/* ---------- 稽查模型配置 · 稽查规则段（原豁免机制）：稽查周期（取数时间窗）＋豁免规则。
+   平台由合并页统一下发；豁免按 类型 → 条件 → 方式 逐条命中，命中后该商品当期豁免稽查评分 ---------- */
 import { computed, ref, watch } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import {
@@ -46,6 +47,26 @@ const load = (): ExemptRule[] => {
 };
 
 const rules = ref<ExemptRule[]>(load());
+
+/* 稽查周期＝稽查取数时间窗（近 N 天）：按平台分键存储，缺省 30 天 */
+const CYCLE_KEY = (p: AuditPlat) => `funion:auditCycle:${p}`;
+const CYCLE_DEFAULT = 30;
+const loadCycle = (p: AuditPlat): number => {
+  try {
+    const raw = localStorage.getItem(CYCLE_KEY(p));
+    if (raw !== null) {
+      const n = Number(JSON.parse(raw));
+      if (Number.isFinite(n)) return Math.max(1, Math.min(365, Math.round(n)));
+    }
+  } catch { /* 损坏回退缺省 */ }
+  return CYCLE_DEFAULT;
+};
+const cycleDays = ref(loadCycle(props.plat));
+watch(() => props.plat, (p) => { cycleDays.value = loadCycle(p); });
+const setCycle = (raw: string) => {
+  const d = raw.replace(/\D/g, '');
+  cycleDays.value = d === '' ? 1 : Math.min(365, Number(d));
+};
 const showModal = ref(false);
 const editing = ref<ExemptRule | null>(null);
 const form = ref<ExemptRule>({
@@ -138,20 +159,37 @@ const toggle = (r: ExemptRule) => { r.enabled = !r.enabled; };
 
 const save = () => {
   localStorage.setItem(KEY, JSON.stringify(rules.value));
-  pushToast('豁免机制配置已保存');
+  localStorage.setItem(CYCLE_KEY(props.plat), JSON.stringify(cycleDays.value));
+  pushToast('稽查规则配置已保存');
 };
 const reset = () => {
-  /* 仅恢复当前平台默认规则，其它平台配置不受影响 */
+  /* 仅恢复当前平台默认规则与周期，其它平台配置不受影响 */
   const defaults = structuredClone(DEFAULT_EXEMPTS).filter((d) => d.plat === props.plat);
   rules.value = [...rules.value.filter((r) => r.plat !== props.plat), ...defaults];
-  pushToast(`已恢复「${props.plat}」默认豁免规则`);
+  cycleDays.value = CYCLE_DEFAULT;
+  pushToast(`已恢复「${props.plat}」默认稽查规则`);
 };
 </script>
 
 <template>
   <div class="qc-au-sec">
+    <!-- 稽查周期：稽查取数时间窗，各平台独立配置 -->
     <div class="qc-au-sec-hd">
-      <span class="qc-au-sec-t">豁免机制</span>
+      <span class="qc-au-sec-t">稽查周期</span>
+    </div>
+    <div class="qc-au-card">
+      <div class="qc-au-gate-in">
+        <div class="qc-au-gate-row">
+          <span class="qc-au-lab">取数时间窗</span>
+          <input class="qc-au-num" type="number" min="1" max="365" :value="cycleDays" @input="setCycle(($event.target as HTMLInputElement).value)">
+          <span class="qc-au-unit">天</span>
+          <span class="qc-au-cycle-tip">稽查数据（差评 / 售后 / 会话 / 命中问题）均统计近 {{ cycleDays }} 天内的记录</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="qc-au-sec-hd">
+      <span class="qc-au-sec-t">豁免规则</span>
       <div class="qc-au-headops">
         <span class="qc-au-tip">共 {{ sortedRules.length }} 条 · 生效 {{ sortedRules.filter((r) => r.enabled).length }} 条</span>
         <button type="button" class="sg-btn primary sm" @click="openAdd">
@@ -276,3 +314,8 @@ const reset = () => {
     </template>
   </div>
 </template>
+
+<style scoped>
+/* 稽查周期行尾说明：次级色小字，跟随当前周期值 */
+.qc-au-cycle-tip { font-size: var(--fs-aux); color: var(--color-text-3); }
+</style>

@@ -44,9 +44,10 @@ const reload = (p: AuditPlat) => {
 };
 reload(props.plat);
 watch(() => props.plat, reload);
-const setMetric = (id: string, raw: number) => {
+const setMetric = (id: string, raw: number, dtype: CfgMetric['dtype']) => {
   const n = Number(raw);
-  metrics.value[id] = Number.isFinite(n) ? Math.max(0, Math.round(n * 10) / 10) : 0;
+  /* 命中问题实际值为次数（整数），真实数据为百分比（一位小数） */
+  metrics.value[id] = Number.isFinite(n) ? (dtype === '命中问题' ? Math.max(0, Math.round(n)) : Math.max(0, Math.round(n * 10) / 10)) : 0;
 };
 
 /* 仅取有指标的维度参与演算 */
@@ -75,6 +76,8 @@ const totalRounded = computed(() => Math.round(total.value));
 const grade = computed(() => gradeOf(totalRounded.value));
 
 interface IndRow { id: string; name: string; sub: string; dtype: CfgMetric['dtype']; v: number; full: number; zero: number; s: number; w: number; weighted: number }
+/* 实际值/满分线/零分线单位随数据类型：命中问题＝次，真实数据＝% */
+const unitOf = (r: IndRow) => (r.dtype === '命中问题' ? '次' : '%');
 const rowsByDim = computed(() => {
   const m: Record<string, IndRow[]> = {};
   for (const r of rows.value) {
@@ -187,12 +190,12 @@ const dimColor = (d: CfgDim) => CFG_DIM_COLOR[d];
                 <td>{{ r.name }}<span v-if="r.sub" class="qc-au-ind-cal">{{ r.sub }}</span></td>
                 <td class="qc-au-mono">
                   <div class="qc-au-vcell">
-                    <input class="qc-au-num sm" type="number" min="0" step="0.1" :value="r.v" @input="setMetric(r.id, Number(($event.target as HTMLInputElement).value))">
-                    <span class="qc-au-unit">%</span>
+                    <input class="qc-au-num sm" type="number" min="0" :step="r.dtype === '命中问题' ? 1 : 0.1" :value="r.v" @input="setMetric(r.id, Number(($event.target as HTMLInputElement).value), r.dtype)">
+                    <span class="qc-au-unit">{{ unitOf(r) }}</span>
                   </div>
                 </td>
-                <td class="qc-au-mono">≤{{ r.full }}%</td>
-                <td class="qc-au-mono">≥{{ r.zero }}%</td>
+                <td class="qc-au-mono">≤{{ r.full }}{{ unitOf(r) }}</td>
+                <td class="qc-au-mono">≥{{ r.zero }}{{ unitOf(r) }}</td>
                 <td class="qc-au-mono"><b :style="{ color: r.s >= 85 ? '#1f9d55' : r.s >= 60 ? '#202532' : '#e5484d' }">{{ r.s }}</b></td>
                 <td class="qc-au-mono">{{ r.w }}%</td>
                 <td class="qc-au-mono">{{ r.weighted }}</td>
