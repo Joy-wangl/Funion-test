@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { RISK_CTRL_REASON, TC_FAIL_REASON_UNKNOWN, type SubTask } from './data';
+import { RISK_CTRL_REASON, SKU_NAME_REASON, TC_FAIL_REASON_UNKNOWN, type SubTask } from './data';
 import { headStepsOf, step3Of, stepLabelsOf } from './tcSteps';
 
 /** 节点状态单元格：主状态行＋节点步进器＋当前节点行；悬浮展开全节点时间线（失败卡点/原因闭环可见） */
@@ -66,6 +66,8 @@ const curKind = computed(() => {
 });
 const reason = computed(() => {
   const s = props.sub;
+  /* SKU名称超长待确认：节点行直接给出待确认原因（风控类原因在通过/拒绝弹窗内展示） */
+  if (s.status === 'confirm') return s.confirmKind === 'skuName' ? SKU_NAME_REASON : '';
   if (s.status !== 'failed') return '';
   if (s.failStep !== undefined) return s.failStep === 1 ? s.riskReason || RISK_CTRL_REASON : '';
   return s.shops[0]?.reason || TC_FAIL_REASON_UNKNOWN;
@@ -136,7 +138,7 @@ onBeforeUnmount(() => window.clearTimeout(timer));
             <div class="nc-pop-t">
               {{ lb }}<span class="nc-pop-st" :class="stateOf(i)">{{ STATE_TEXT[stateOf(i)] }}</span>
             </div>
-            <div v-if="stateOf(i) === 'fail' && reason" class="nc-pop-reason">原因：{{ reason }}</div>
+            <div v-if="(stateOf(i) === 'fail' || stateOf(i) === 'confirm') && reason" class="nc-pop-reason">原因：{{ reason }}</div>
           </div>
         </div>
       </div>

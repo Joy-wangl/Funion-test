@@ -14,25 +14,29 @@
   background: var(--color-fill); color: var(--color-text-2); font-size: var(--fs-base); line-height: 1.6;
 }
 
-/* 咨询类型卡：状态 + 操作居头右，元信息行，问法盒逐条 */
+/* 咨询类型卡：状态标签固定尺寸固定右端，操作/补充信息居中对齐，确保卡片切换不跳动
+ * 卡内文本统一 --fs-base（与场景配置表格文本同档），层级只靠颜色与字重区分，禁止辅助字号与正文混排 */
+.cm-head { gap: 12px; }
+.cm-head > b { flex: 1; min-width: 0; }
 .cm-state {
-  flex: none; padding: 2px 8px; border-radius: var(--radius-sm);
-  font-size: var(--fs-aux); font-weight: var(--fw-medium); line-height: 18px;
+  flex: none; min-width: 60px; padding: 2px 8px; border-radius: var(--radius-sm);
+  text-align: center; font-size: var(--fs-base); font-weight: var(--fw-medium); line-height: 20px;
 }
 .cm-state.wait { background: var(--color-warning-light); color: var(--color-warning); }
 .cm-state.ok { background: var(--color-success-light); color: var(--color-success); }
-.cm-ops-row { display: flex; gap: 10px; }
-.cm-filled { flex: 1; min-width: 0; text-align: right; color: var(--color-text-3); font-size: var(--fs-aux); }
+.cm-head-extra { flex: 1; min-width: 160px; display: flex; justify-content: flex-end; }
+.cm-actions { display: flex; gap: 10px; }
+.cm-filled { color: var(--color-text-3); font-size: var(--fs-base); }
 
 .cm-item-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
-  margin: 0; color: var(--color-text-4); font-size: var(--fs-aux);
+  margin: 0; color: var(--color-text-4); font-size: var(--fs-base);
 }
 .cm-item-meta i { font-style: normal; }
 .cm-item-meta > span { color: var(--color-text-3); }
 .cm-dir {
   font-style: normal; padding: 2px 8px; border-radius: var(--radius-sm);
-  font-size: var(--fs-aux); font-weight: var(--fw-medium); line-height: 18px;
+  font-size: var(--fs-base); font-weight: var(--fw-medium); line-height: 20px;
 }
 .cm-dir.kn { background: var(--color-primary-light); color: var(--color-primary); }
 .cm-dir.sc { background: #f9f0ff; color: #722ed1; }
@@ -48,12 +52,12 @@
 .cm-sims em {
   font-style: normal; padding: 1px 8px; border-radius: var(--radius-sm);
   background: #fff; border: 1px solid var(--color-border-2);
-  color: var(--color-text-3); font-size: var(--fs-aux); line-height: 18px;
+  color: var(--color-text-3); font-size: var(--fs-base); line-height: 20px;
 }
-.cm-q-meta { color: var(--color-text-4); font-size: var(--fs-aux); white-space: nowrap; }
+.cm-q-meta { color: var(--color-text-4); font-size: var(--fs-base); white-space: nowrap; }
 .cm-rec-toggle {
   margin-left: auto; padding: 0; border: 0; background: none; cursor: pointer;
-  color: var(--color-text-3); font-size: var(--fs-aux); white-space: nowrap;
+  color: var(--color-text-3); font-size: var(--fs-base); white-space: nowrap;
 }
 .cm-rec-toggle i { font-style: normal; display: inline-block; margin-left: 2px; transition: transform 0.16s ease; }
 .cm-rec-toggle:hover { color: var(--color-primary); }
@@ -61,7 +65,7 @@
 
 /* 会话记录：时间 + 买家问句 + 当时处理 */
 .cm-recs { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--color-border-2); }
-.cm-rec { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-aux); }
+.cm-rec { display: flex; align-items: baseline; gap: 10px; font-size: var(--fs-base); }
 .cm-rec-time { flex: none; color: var(--color-text-4); }
 .cm-rec-buyer { flex: 1; min-width: 0; color: var(--color-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-rec-act {

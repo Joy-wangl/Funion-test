@@ -48,8 +48,10 @@ const props = defineProps<{
   onPickType?: (type: string) => void;
   /** 点击问题涉及部门标签：打开详情抽屉并选中该部门关联的全部问题类型 */
   onPickDept?: (dept: string) => void;
-  /** 品控-线上：点击操作列「关联ID」，按系列下商品编码跳转店铺商品列表查询 */
+  /** 品控-线上：点击操作列「关联ID」，按系列下商品编码跳转店铺商品列表查询（单编码口径） */
   onCodes?: (codes: string[]) => void;
+  /** 品控-线上：系列级「关联ID」跳转，代入店铺商品「系列编码」查询条件 */
+  onSeriesJump?: (name: string) => void;
   /** 品控-线上：点击操作列「优化任务」，按该系列发起编码优化待办 */
   onOpt?: () => void;
   /** 品控-线上：优化中行点击操作列「查看优化任务」，打开关联待办详情抽屉 */
@@ -300,10 +302,16 @@ const doAct = () => {
   }
   pushToast(parts.join('，'));
 };
-/* 关联ID：系列下全部商品编码，点击跳店铺分监控·店铺商品并按编码查询 */
-const onCodesJump = () => props.onCodes?.(props.series.codes.map((c) => c.code));
-/* 矩阵行操作列「关联ID」：随商品编码 tab 收敛——选中某编码按该编码查询，全部 tab 同系列级口径（系列下全部编码） */
-const onCodesJumpTab = () => props.onCodes?.(selCode.value ? [selCode.value.code] : props.series.codes.map((c) => c.code));
+/* 关联ID（系列级）：跳店铺分监控·店铺商品并代入该系列编码查询条件；无 onSeriesJump 时回退按编码串查询 */
+const onCodesJump = () => (props.onSeriesJump
+  ? props.onSeriesJump(props.series.name)
+  : props.onCodes?.(props.series.codes.map((c) => c.code)));
+/* 矩阵行操作列「关联ID」：随商品编码 tab 收敛——选中某编码按该编码查询，全部 tab 同系列级口径（代入系列编码条件） */
+const onCodesJumpTab = () => {
+  if (selCode.value) { props.onCodes?.([selCode.value.code]); return; }
+  if (props.onSeriesJump) { props.onSeriesJump(props.series.name); return; }
+  props.onCodes?.(props.series.codes.map((c) => c.code));
+};
 
 /* 标签合并口径：系列维度聚合；展开区按「该平台在售编码」聚合后并入平台矩阵列 */
 const tag = computed(() => seriesTagBrief(props.series.seriesCode));

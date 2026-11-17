@@ -7,11 +7,10 @@ import { type StStrategy } from './strategyData';
 const props = defineProps<{ editData?: StStrategy }>();
 const emit = defineEmits<{ (e: 'back'): void }>();
 
-/* 策略表单：平台（通用/视频号/淘宝）+ 是否使用优惠券驱动区块 */
+/* 策略表单：平台（通用/视频号/淘宝）驱动区块 */
 interface StForm {
   platform: string;
   name: string;
-  useCoupon: string;
   skuPricingMode: 'rate' | 'profit';
   rateValue: string;
   publishMode: string;
@@ -29,7 +28,6 @@ const buildFormFromStrategy = (s: StStrategy): StForm => {
   return {
     platform: mapPlatform(s.type),
     name: s.name,
-    useCoupon: s.useCoupon === '是' ? '是' : '否',
     skuPricingMode: s.mode.includes('利润') && !s.mode.includes('利润率') ? 'profit' : 'rate',
     rateValue: s.rate.replace(/[^0-9.]/g, ''),
     publishMode: '放入仓库',
@@ -39,7 +37,6 @@ const buildFormFromStrategy = (s: StStrategy): StForm => {
 const defaultForm: StForm = {
   platform: '全平台通用',
   name: '',
-  useCoupon: '否',
   skuPricingMode: 'rate',
   rateValue: '',
   publishMode: '放入仓库',
@@ -78,7 +75,6 @@ const save = () => {
 };
 
 const PLATFORM_OPTIONS = ['全平台通用', '视频号', '淘宝'];
-const YES_NO = ['是', '否'];
 </script>
 
 <template>
@@ -114,19 +110,10 @@ const YES_NO = ['是', '否'];
           </div>
         </div>
 
-        <!-- 优惠券配置：仅保留「是否使用优惠券」开关，具体券在发布到抽屉按店铺选择 -->
-        <div class="st-sec">
-          <div class="st-sec-t">优惠券配置</div>
-          <div class="st-row">
-            <label class="st-lb"><span class="st-req">*</span>是否使用优惠券</label>
-            <BubbleSelect class-name="st-sel" :options="YES_NO" :value="form.useCoupon" @change="(v: string) => (form.useCoupon = v)" />
-          </div>
-        </div>
-
         <!-- 定价规则 -->
         <div class="st-sec">
           <div class="st-sec-t">常规商品定价规则</div>
-          <div class="st-desc">配置定价规则后，使用该策略上架的商品发布时，产品售价将按照配置的利润/利润率进行定价，使用商品使用优惠券时，利润率和利润统一为最终用户实付金额进行计算</div>
+          <div class="st-desc">配置定价规则后，使用该策略上架的商品发布时，产品售价将按照配置的利润/利润率进行定价</div>
           <div class="st-row">
             <label class="st-lb"><span class="st-req">*</span>SKU定价方式</label>
             <div class="st-cards">

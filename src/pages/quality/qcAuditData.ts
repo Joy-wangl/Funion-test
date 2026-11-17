@@ -13,8 +13,8 @@ export interface AuditIndicator {
   /** 指标名（业务口径） */
   name: string;
   dim: AuditDim;
-  /** 内部数据来源：订单数据 / 会话数据 / 评价数据 */
-  src: '订单数据' | '会话数据' | '评价数据';
+  /** 内部数据来源（按指标树 2026-11-16 定稿：每指标挂业务来源，权重表第二列展示） */
+  src: '订单数据' | '评价数据' | '差评数据' | '会话' | '会话-客服服务问题' | '售后数据（排除发货后退款）' | '退款原因(商品类)' | '售后原因·物流问题' | '评价/会话/售后原因';
   /** 维度内权重 %（同维度合计 100） */
   weight: number;
   /** 满分线：实际值 ≤ 该值 得 100 分 */
@@ -23,6 +23,8 @@ export interface AuditIndicator {
   zeroLine: number;
   /** 对标平台指标名 */
   platform: string;
+  /** 指标口径（分子/分母定义）：售后与退款类指标拆分后互斥，展示于权重表指标名次行与提示气泡 */
+  caliber?: string;
 }
 
 export interface AuditGate {
@@ -39,7 +41,7 @@ export interface AuditGate {
 export interface AuditWeights {
   /** 总分三维权重 %（合计 100） */
   dims: Record<AuditDim, number>;
-  /** 出分门槛按维度配置：切到对应维度页签即配置该维度的门槛 */
+  /** 出分门槛按维度配置：权重页按维度逐行列出 */
   gates: Record<AuditDim, AuditGate>;
   indicators: AuditIndicator[];
 }
@@ -53,17 +55,18 @@ export const DEFAULT_WEIGHTS: AuditWeights = {
     服务: { cycleDays: 30, minOrders: 30, minReviews: 30, minChats: 100 },
   },
   indicators: [
-    { key: 'prod-badrate', name: '商品差评率', dim: '商品', src: '评价数据', weight: 40, fullLine: 1, zeroLine: 6, platform: '淘宝 宝贝质量·商品差评率 / 抖音 商品体验·综合负向反馈率' },
-    { key: 'prod-prerefund', name: '发货后退款率', dim: '商品', src: '订单数据', weight: 25, fullLine: 0.5, zeroLine: 5, platform: '淘宝 宝贝质量·首次品退率 / 抖音 物流品退率' },
-    { key: 'prod-chatq', name: '会话质量类问题占比', dim: '商品', src: '会话数据', weight: 20, fullLine: 2, zeroLine: 12, platform: '抖音 CCR 商品品质标签（负向反馈）' },
-    { key: 'prod-chatafter', name: '咨询订单售后转化·质量', dim: '商品', src: '会话数据', weight: 15, fullLine: 1, zeroLine: 10, platform: '平台品退/负向反馈率的会话侧验证' },
+    /* 2026-11-16 指标树定稿：商品4/物流3/服务2，权重表全维平铺（第一列维度、第二列数据来源）；
+       售后率由服务维移入商品维更名「商品售后率」（源=售后数据排除发货后退款），「发货后退款率·服务」整体摘除；
+       维度内权重合计恒 100（商品 35+25+20+20、物流 40+30+30、服务 55+45） */
+    { key: 'prod-badrate', name: '商品差评率', dim: '商品', src: '评价数据', weight: 35, fullLine: 1, zeroLine: 6, platform: '淘宝 宝贝质量·商品差评率 / 抖音 商品体验·综合负向反馈率' },
+    { key: 'prod-after', name: '商品售后率', dim: '商品', src: '售后数据（排除发货后退款）', weight: 25, fullLine: 2, zeroLine: 10, platform: '抖音 纠纷商责率／售后自主完结时长（不含发货后退款）', caliber: '（售后单−发货后退款单）÷订单量：仅换货/补发等非退款类售后' },
+    { key: 'prod-prerefund', name: '发货后退款率', dim: '商品', src: '退款原因(商品类)', weight: 20, fullLine: 0.5, zeroLine: 5, platform: '淘宝 宝贝质量·首次品退率 / 抖音 物流品退率', caliber: '发货后质量归因退款单÷订单量（品退）' },
+    { key: 'prod-chatq', name: '商品质量问题', dim: '商品', src: '评价/会话/售后原因', weight: 20, fullLine: 2, zeroLine: 12, platform: '抖音 CCR 商品品质标签（负向反馈）' },
     { key: 'logi-badrate', name: '物流类差评占比', dim: '物流', src: '评价数据', weight: 40, fullLine: 0.3, zeroLine: 3, platform: '淘宝 物流速度·物流差评率 / 抖音 物流体验' },
-    { key: 'logi-chat', name: '会话物流类问题占比', dim: '物流', src: '会话数据', weight: 30, fullLine: 1, zeroLine: 10, platform: '淘宝 物流异常率 / 到货时长 的会话侧验证' },
-    { key: 'logi-postrefund', name: '发货后退款率·物流', dim: '物流', src: '订单数据', weight: 30, fullLine: 1, zeroLine: 8, platform: '淘宝 物流速度·到货时长超期 / 抖音 订单配送时长' },
-    { key: 'serv-badrate', name: '服务类差评占比', dim: '服务', src: '评价数据', weight: 30, fullLine: 0.3, zeroLine: 3, platform: '抖音 服务体验·IM不满意率' },
-    { key: 'serv-chat', name: '会话服务类问题占比', dim: '服务', src: '会话数据', weight: 25, fullLine: 2, zeroLine: 12, platform: '淘宝 旺旺3分钟人工响应率 / 旺旺满意度' },
-    { key: 'serv-after', name: '售后单率', dim: '服务', src: '订单数据', weight: 30, fullLine: 2, zeroLine: 10, platform: '抖音 仅退款/退货退款自主完结时长 / 纠纷商责率' },
-    { key: 'serv-postrefund', name: '发货后退款率·服务', dim: '服务', src: '订单数据', weight: 15, fullLine: 1, zeroLine: 6, platform: '淘宝 服务保障·退款处理时长 / 平台求助率' },
+    { key: 'logi-chat', name: '会话物流类问题占比', dim: '物流', src: '会话', weight: 30, fullLine: 1, zeroLine: 10, platform: '淘宝 物流异常率 / 到货时长 的会话侧验证' },
+    { key: 'logi-postrefund', name: '发货后退款率·物流', dim: '物流', src: '售后原因·物流问题', weight: 30, fullLine: 1, zeroLine: 8, platform: '淘宝 物流速度·到货时长超期 / 抖音 订单配送时长', caliber: '发货后物流归因退款单÷订单量（物流品退/超期退款）' },
+    { key: 'serv-badrate', name: '服务类差评占比', dim: '服务', src: '差评数据', weight: 55, fullLine: 0.3, zeroLine: 3, platform: '抖音 服务体验·IM不满意率' },
+    { key: 'serv-chat', name: '会话服务类问题占比', dim: '服务', src: '会话-客服服务问题', weight: 45, fullLine: 2, zeroLine: 12, platform: '淘宝 旺旺3分钟人工响应率 / 旺旺满意度' },
   ],
 };
 
@@ -96,36 +99,36 @@ export const PLATFORM_PRESETS: Record<AuditPlat, AuditWeights> = {
   抖音: preset(
     { 商品: 40, 物流: 25, 发货: 0, 服务: 35 },
     {
-      'prod-badrate': 30, 'prod-prerefund': 25, 'prod-chatq': 30, 'prod-chatafter': 15,
+      'prod-badrate': 30, 'prod-after': 25, 'prod-prerefund': 20, 'prod-chatq': 25,
       'logi-badrate': 30, 'logi-chat': 30, 'logi-postrefund': 40,
-      'serv-badrate': 25, 'serv-chat': 30, 'serv-after': 30, 'serv-postrefund': 15,
+      'serv-badrate': 50, 'serv-chat': 50,
     },
     { cycleDays: 90 },
   ),
   视频号: preset(
     { 商品: 45, 物流: 25, 发货: 0, 服务: 30 },
     {
-      'prod-badrate': 45, 'prod-prerefund': 25, 'prod-chatq': 15, 'prod-chatafter': 15,
+      'prod-badrate': 40, 'prod-after': 25, 'prod-prerefund': 15, 'prod-chatq': 20,
       'logi-badrate': 40, 'logi-chat': 30, 'logi-postrefund': 30,
-      'serv-badrate': 30, 'serv-chat': 25, 'serv-after': 30, 'serv-postrefund': 15,
+      'serv-badrate': 60, 'serv-chat': 40,
     },
     { minChats: 50 },
   ),
   快手: preset(
     { 商品: 40, 物流: 30, 发货: 0, 服务: 30 },
     {
-      'prod-badrate': 35, 'prod-prerefund': 30, 'prod-chatq': 20, 'prod-chatafter': 15,
+      'prod-badrate': 35, 'prod-after': 25, 'prod-prerefund': 15, 'prod-chatq': 25,
       'logi-badrate': 30, 'logi-chat': 30, 'logi-postrefund': 40,
-      'serv-badrate': 30, 'serv-chat': 20, 'serv-after': 35, 'serv-postrefund': 15,
+      'serv-badrate': 50, 'serv-chat': 50,
     },
     { minOrders: 20 },
   ),
   拼多多: preset(
     { 商品: 30, 物流: 20, 发货: 20, 服务: 30 },
     {
-      'prod-badrate': 40, 'prod-prerefund': 30, 'prod-chatq': 15, 'prod-chatafter': 15,
+      'prod-badrate': 35, 'prod-after': 30, 'prod-prerefund': 15, 'prod-chatq': 20,
       'logi-badrate': 35, 'logi-chat': 30, 'logi-postrefund': 35,
-      'serv-badrate': 25, 'serv-chat': 25, 'serv-after': 35, 'serv-postrefund': 15,
+      'serv-badrate': 55, 'serv-chat': 45,
     },
     { minOrders: 30 },
     PDD_SHIP_INDICATORS,
@@ -134,6 +137,13 @@ export const PLATFORM_PRESETS: Record<AuditPlat, AuditWeights> = {
 
 /** 平台评分维度：拼多多含发货服务分四维，其余平台三维 */
 export const dimsOfPlat = (p: AuditPlat): AuditDim[] => (p === '拼多多' ? ['商品', '物流', '发货', '服务'] : ['商品', '物流', '服务']);
+
+/** 维度色点（沿用体验分三维趋势色）：权重表维度列/门槛归属标/计算说明共用 */
+export const DIM_COLOR: Record<AuditDim, string> = { 商品: '#00b42a', 物流: '#ff7d00', 发货: '#4f7cff', 服务: '#f53f3f' };
+
+/* 指标全集（含拼多多发货服务分四项）：旧存档若含已摘除指标（如「咨询订单售后转化·质量」）即口径过期，整份回退预设，避免维度内合计出现缺口 */
+const KNOWN_IND_KEYS = new Set(Object.values(PLATFORM_PRESETS).flatMap((pw) => pw.indicators.map((i) => i.key)));
+export const hasRetiredInd = (w: Pick<AuditWeights, 'indicators'>): boolean => w.indicators.some((i) => !KNOWN_IND_KEYS.has(i.key));
 
 /* ---------- 对标平台指标提示（分平台文案） ----------
    同一内部指标在不同平台对标的官方考核项名称/口径不一致，故按平台各存一份提示文案。
@@ -160,18 +170,11 @@ export const PLATFORM_INDICATOR_HINTS: Record<string, Partial<Record<AuditPlat, 
     拼多多: '商品体验·品质退款率',
   },
   'prod-chatq': {
-    淘宝: '宝贝质量·商品差评率 的会话侧验证',
-    抖音: '商品体验·CCR 品质标签（负向反馈）的会话侧验证',
-    视频号: '商品体验·品质退款／差评 的会话侧验证',
-    快手: '商品体验·商品质量差评率 的会话侧验证',
-    拼多多: '商品体验·品质退款率 的会话侧验证',
-  },
-  'prod-chatafter': {
-    淘宝: '宝贝质量·首次品退率 的会话侧验证',
-    抖音: '商品体验·质量退货率 的会话侧验证',
-    视频号: '商品体验·品质退款率 的会话侧验证',
-    快手: '商品体验·品质退款率 的会话侧验证',
-    拼多多: '售后体验·品质退款 的会话侧验证',
+    淘宝: '宝贝质量·商品差评率／首次品退率 三源验证（评价/会话/售后原因）',
+    抖音: '商品体验·CCR 品质标签（负向反馈）三源验证（评价/会话/售后原因）',
+    视频号: '商品体验·品质退款／差评 三源验证（评价/会话/售后原因）',
+    快手: '商品体验·商品质量差评率／品质退款率 三源验证（评价/会话/售后原因）',
+    拼多多: '商品体验·品质退款率／商品差评率 三源验证（评价/会话/售后原因）',
   },
   'logi-badrate': {
     淘宝: '物流速度·物流差评率',
@@ -208,25 +211,30 @@ export const PLATFORM_INDICATOR_HINTS: Record<string, Partial<Record<AuditPlat, 
     快手: '服务体验·IM 三分钟回复率／不服务率',
     拼多多: '售后体验·客服响应率',
   },
-  'serv-after': {
-    淘宝: '服务保障·退款处理时长／平台求助率',
-    抖音: '服务体验·仅退款／退货退款自主完结时长、纠纷商责率',
-    视频号: '服务体验·退款处理时长',
-    快手: '服务体验·纠纷退款率／平台求助率',
-    拼多多: '售后体验·退款处理时长、纠纷体验·平台介入率',
-  },
-  'serv-postrefund': {
-    淘宝: '服务保障·退款处理时长／平台求助率',
-    抖音: '服务体验·已发货退款自主完结时长',
-    视频号: '服务体验·退款处理时长',
-    快手: '服务体验·平台求助率／退款处理时长',
-    拼多多: '售后体验·退款处理时长、纠纷体验·纠纷商责率',
+  'prod-after': {
+    淘宝: '服务保障·纠纷商责率／售后自主完结时长（不含发货后退款）',
+    抖音: '服务体验·纠纷商责率／售后自主完结时长（不含发货后退款）',
+    视频号: '服务体验·纠纷商责率／售后自主完结时长（不含发货后退款）',
+    快手: '服务体验·纠纷商责率／售后自主完结时长（不含发货后退款）',
+    拼多多: '售后体验·售后自主完结时长、纠纷体验·平台介入率（不含发货后退款）',
   },
 };
 
 /** 取某指标在当前平台下的对标提示文案；无分平台文案时回退指标自带 platform 字段 */
 export const platformHintOf = (ind: AuditIndicator, plat: AuditPlat): string =>
   PLATFORM_INDICATOR_HINTS[ind.key]?.[plat] ?? ind.platform;
+
+/* 口径拆分（2026-11-16）：售后单率与发货后退款率分子互斥——
+   售后单 ＝ 发货后退款单 ＋ 非退款类售后（换货/补发等）；售后单率仅计非退款类售后，
+   发货后退款按质量/物流/服务归因互斥拆入三个发货后退款率指标，四者分子互不重叠 */
+
+/** 展示口径字段（name/caliber/platform/src/dim）以代码为准：读取存档配置后按现行预设回盖，防止旧存档残留旧口径文案或旧维度归属 */
+export const syncIndMeta = (inds: AuditIndicator[], refInds: AuditIndicator[]) => {
+  for (const ind of inds) {
+    const r = refInds.find((x) => x.key === ind.key);
+    if (r) { ind.name = r.name; ind.caliber = r.caliber; ind.platform = r.platform; ind.src = r.src; ind.dim = r.dim; }
+  }
+};
 
 /** 实际值 → 0-100 得分：≤满分线=100，≥零分线=0，区间线性 */
 export const scoreOf = (v: number, fullLine: number, zeroLine: number): number => {
@@ -379,16 +387,15 @@ export const AUDIT_SAMPLE: AuditSample = {
   orders: 214,
   metrics: {
     'prod-badrate': 3.6,
+    /* 口径拆分（2026-11-16）：原 5.6 为全量售后口径，扣除三项归因发货后退款 1.2+1.4+1.2，非退款类售后口径为 1.8；指标树定稿后挂商品维「商品售后率」 */
+    'prod-after': 1.8,
     'prod-prerefund': 1.2,
     'prod-chatq': 4.8,
-    'prod-chatafter': 3.8,
     'logi-badrate': 1.0,
     'logi-chat': 2.7,
     'logi-postrefund': 1.4,
     'serv-badrate': 3.1,
     'serv-chat': 3.2,
-    'serv-after': 5.6,
-    'serv-postrefund': 1.2,
   },
   baseline: [60, 65, 62, 70, 68, 70],
 };

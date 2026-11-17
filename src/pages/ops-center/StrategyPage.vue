@@ -4,17 +4,16 @@ import BubbleSelect from '../../components/BubbleSelect.vue';
 import DateRangePicker from '../../components/DateRangePicker.vue';
 import SortTh from '../../components/SortTh.vue';
 import { pushToast } from '../../components/toast';
-import { stStrategies, dsStrategies, ACT_TYPES_DEFAULT, ACT_TYPES_SHIPINHAO, ST_PLATS, DS_PLATS, type StStrategy, type DsStrategy } from './strategyData';
+import { stStrategies, dsStrategies, ACT_TYPES_DEFAULT, ST_PLATS, DS_PLATS, type StStrategy, type DsStrategy } from './strategyData';
 import { PLATFORM_LOGO } from './data';
 import ColFieldPop from './ColFieldPop.vue';
 import { useColField } from './colFields';
 import DsStrategyDrawer from './DsStrategyDrawer.vue';
 
-/** 商品策略页：发布策略 / 动销策略 两 tab（优惠券策略已迁至 商品营销›优惠券） */
+/** 商品策略页：发布策略 / 动销策略 两 tab */
 const tab = ref<'pub' | 'ds'>('pub');
 
 const STATUS_OPTIONS = ['启用中', '停用'];
-const ACT_TYPE_OPTIONS = [...ACT_TYPES_DEFAULT, ...ACT_TYPES_SHIPINHAO];
 const MODE_OPTIONS = ['控利润率', '控利润', '控活动价利润'];
 const PROMO_OPTIONS = ['是', '否'];
 
@@ -110,13 +109,12 @@ const dsList = ref<DsStrategy[]>([...dsStrategies]);
 const cfDs = useColField('strategyDs', {
   fixedLeft: [],
   fields: [
-    { key: 'name', label: '策略名称/状态', pct: 12.5 },
-    { key: 'ladder', label: '利润率设置', pct: 12.5 },
-    { key: 'firstRise', label: '初始涨价', pct: 12.5 },
-    { key: 'rise', label: '再涨价判断', pct: 12.5 },
-    { key: 'cut', label: '降价判断', pct: 12.5 },
-    { key: 'back', label: '回退规则', pct: 12.5 },
-    { key: 'created', label: '创建人/创建时间', pct: 12.5 },
+    { key: 'name', label: '策略名称/状态', pct: 14.58 },
+    { key: 'ladder', label: '利润率设置', pct: 14.58 },
+    { key: 'firstRise', label: '初始涨价', pct: 14.58 },
+    { key: 'rise', label: '再涨价判断', pct: 14.58 },
+    { key: 'cut', label: '降价判断', pct: 14.58 },
+    { key: 'created', label: '创建人/创建时间', pct: 14.58 },
   ],
   fixedRight: [{ key: 'actions', label: '操作', pct: 12.5 }],
   sticky: false,
@@ -218,7 +216,7 @@ const TABS = [
           </div>
           <div class="sg-field">
             <label>活动类型</label>
-            <BubbleSelect class-name="sg-select" default-value="活动类型" :options="ACT_TYPE_OPTIONS" @change="(v: string) => (filter.activityType = v)" />
+            <BubbleSelect class-name="sg-select" default-value="活动类型" :options="ACT_TYPES_DEFAULT" @change="(v: string) => (filter.activityType = v)" />
           </div>
           <div class="sg-field">
             <label>控利模式</label>
@@ -403,11 +401,6 @@ const TABS = [
                   </td>
                   <td v-else-if="c.key === 'cut'">
                     <div v-for="(cc, ci) in s.cutConds" :key="ci" class="st-kv w72"><span>{{ cc.metric }}：</span><b>{{ cc.op }} {{ trimNum(cc.val) }}{{ cc.unit }}</b></div>
-                  </td>
-                  <td v-else-if="c.key === 'back'">
-                    <div class="st-kv w72"><span>调价后观察：</span><b>{{ s.observeDays }}天</b></div>
-                    <div class="st-kv w72"><span>回退幅度：</span><b>{{ s.rollbackPct }}%</b></div>
-                    <div class="st-kv w72"><span>停止调价：</span><b>{{ s.zeroTimeoutDays }}天</b></div>
                   </td>
                   <td v-else-if="c.key === 'created'">
                     <!-- 创建信息按图二两行叠排：创建人在上、创建时间在下 -->

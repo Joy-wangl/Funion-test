@@ -366,6 +366,8 @@ export interface ChatMessage {
   role: 'buyer' | 'support' | 'ai';
   time: string;
   text: string;
+  /** 图片类消息：买家发送的商品照片（会话聊天图片列与气泡同源） */
+  img?: string;
 }
 
 export interface ChatHit {

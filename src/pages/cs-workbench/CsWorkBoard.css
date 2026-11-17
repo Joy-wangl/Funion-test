@@ -1,39 +1,80 @@
 /* ============ 客服工作台看板（优化提示 / 商品知识 / 标记会话）============
    作用域：.cwb- 前缀；固定左侧纵向面板，收起态为左下角悬浮球 */
 
-/* ---- 收起态：悬浮球＝店铺体验分评级徽章（球色随档位 --gc），可拖动；点击展开 ---- */
-.cwb-fab {
+/* ---- 单一入口卡：竖排白卡四档（icon+label），档间内缩发丝线；整卡可拖动；点某档开关对应独立面板 ---- */
+.cwb-entries {
   position: fixed;
-  z-index: 600;
-  width: 52px;
-  height: 52px;
+  z-index: 900; /* 恒浮于面板(600+)与快捷键面板(700)之上，仅低于弹窗遮罩(1000)，防被拖动后的面板盖住入口 */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 64px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #e8eaef;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(26, 34, 56, 0.14);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.cwb-entries:active { cursor: grabbing; }
+.cwb-entry-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 0 7px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+/* 档间发丝线：内缩不抵卡边 */
+.cwb-entry-wrap + .cwb-entry-wrap::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: #f0f1f4;
+}
+.cwb-entry-ic {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 58%),
-    var(--gc, #86909c);
-  color: #fff;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  box-shadow:
-    0 6px 16px rgba(26, 34, 56, 0.22),
-    0 0 0 4px color-mix(in srgb, var(--gc, #86909c) 20%, transparent);
-  transition: transform 0.15s, box-shadow 0.15s;
+  width: 22px;
+  height: 22px;
+  color: #5b6478;
+  transition: color 0.15s;
 }
-.cwb-fab:hover { transform: scale(1.06); }
-.cwb-fab:active { cursor: grabbing; transform: scale(1.02); }
-.cwb-fab-g { font-size: 20px; font-weight: 700; line-height: 1; letter-spacing: 0.5px; }
+/* 评分档＝店铺体验分评级：直接展示档位字母，字色随档位 --gc，无圆底 */
+.cwb-entry-ic.grade {
+  color: var(--gc, #86909c);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+.cwb-entry-lb { font-size: 11px; color: #465064; }
+/* 未配置标签快捷键红点：挂商品·标记档 icon 右上角，配置齐全后消失 */
+.cwb-entry-dot {
+  position: absolute;
+  top: 7px;
+  right: 17px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f53f3f;
+}
+.cwb-entry-wrap:hover .cwb-entry-ic:not(.grade),
+.cwb-entry-wrap.on .cwb-entry-ic:not(.grade) { color: var(--color-primary, #4f7cff); }
+.cwb-entry-wrap:hover .cwb-entry-lb { color: var(--color-primary, #4f7cff); }
+.cwb-entry-wrap.on .cwb-entry-lb { color: var(--color-primary, #4f7cff); font-weight: 500; }
 
-/* ---- 展开态：独立浮层看板（fixed 圆角卡＋阴影），头部可拖动整卡移动；不占布局、不挤压其它内容 ---- */
-.cwb-board {
+/* ---- 独立面板浮层（fixed 圆角卡＋阴影），头部可拖动整卡移动；宽高由行内 style 按面板给定；不占布局、不挤压其它内容 ---- */
+.cwb-panel {
   position: fixed;
-  z-index: 600;
-  width: 450px;
-  max-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -71,52 +112,285 @@
   justify-content: center;
 }
 .cwb-fold:hover { background: #f2f3f6; color: #465064; }
+/* 头部并列多枚图标钮（返回/配置入口＋收起）：仅首枚吃 auto 边距，其余紧贴；返回钮在标题左侧不吃边距 */
+.cwb-head .cwb-fold + .cwb-fold { margin-left: 4px; }
+.cwb-head .cwb-fold.back { margin-left: 0; margin-right: 4px; }
 
-/* 三模块纵向叠放为白卡片：整列独立纵向滚动，灰底衬托卡片 */
+/* 面板拖拽改大小：右缘/底缘隐形热区＋右下角握点（握点带浅灰角标提示可拉） */
+.cwb-rz { position: absolute; z-index: 4; }
+.cwb-rz.e { top: 48px; bottom: 10px; right: 0; width: 6px; cursor: ew-resize; }
+.cwb-rz.s { left: 10px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; }
+.cwb-rz.se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.cwb-rz.se::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid #c9d0dc;
+  border-bottom: 2px solid #c9d0dc;
+  border-radius: 0 0 2px 0;
+}
+.cwb-rz.se:hover::after { border-color: var(--color-primary, #4f7cff); }
+
+/* 看板配置二级页：模块顺序（整行拖动排序）＋标签快捷键（每大类一行，胶囊点击录入＋清除） */
+.cwb-sort-list { display: flex; flex-direction: column; gap: 12px; }
+.cwb-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #eef0f4;
+  border-radius: 8px;
+  background: #fbfcfe;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.cwb-sort-row:hover { border-color: #dfe3ea; }
+.cwb-sort-row.drag { border-color: var(--color-primary, #4f7cff); background: #f2f6ff; cursor: grabbing; }
+.cwb-sort-grip { flex: none; display: inline-flex; align-items: center; color: #b3bac9; }
+.cwb-sort-row.drag .cwb-sort-grip { color: var(--color-primary, #4f7cff); }
+.cwb-sort-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-aux);
+  color: #33405c;
+}
+.cwb-sort-idx {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #eef1f6;
+  color: #8b93a5;
+  font-size: 11px;
+  line-height: 20px;
+  text-align: center;
+}
+.cwb-hot-list { display: flex; flex-direction: column; gap: 12px; }
+.cwb-hot-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #eef0f4;
+  border-radius: 8px;
+  background: #fbfcfe;
+}
+.cwb-hot-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-aux);
+  color: #33405c;
+}
+.cwb-hot-key {
+  flex: none;
+  min-width: 58px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #dfe3ea;
+  border-radius: 6px;
+  background: #fff;
+  font-size: var(--fs-aux);
+  color: #33405c;
+  cursor: pointer;
+}
+.cwb-hot-key:hover { border-color: var(--color-primary, #4f7cff); color: var(--color-primary, #4f7cff); }
+.cwb-hot-key.empty { border-style: dashed; color: #98a0b3; }
+.cwb-hot-key.cap { border-color: var(--color-primary, #4f7cff); background: #f2f6ff; color: var(--color-primary, #4f7cff); }
+.cwb-hot-x {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #98a0b3;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cwb-hot-x:hover { color: var(--color-danger, #e04a4a); }
+
+/* 快捷键悬浮面板：按下大类键后浮现，列该大类小类＋数字键快选 */
+.cwb-hotpal {
+  position: fixed;
+  z-index: 700;
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
+  width: 320px;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #e8eaef;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(26, 34, 56, 0.18);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.cwb-hotpal::-webkit-scrollbar { display: none; }
+.cwb-hotpal-h {
+  position: sticky;
+  top: 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0f1f4;
+  background: #fff;
+  cursor: move;
+}
+.cwb-hotpal-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: #33405c;
+}
+.cwb-hotpal kbd {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid #dfe3ea;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #fbfcfe;
+  font-family: inherit;
+  font-size: 11px;
+  color: #465064;
+}
+/* 选择段：商品(ID)→商品编码两步；段标题次级色小字 */
+.cwb-hotpal-sec {
+  flex: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f0f1f4;
+}
+.cwb-hotpal-sec-t { margin-bottom: 6px; font-size: 11px; color: #8b93a5; }
+/* 商品卡等宽三列栅格：竖排图＋名称，圆角 8px 不拉满；「会话」角标挂卡右上角 */
+.cwb-hotpal-prods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.cwb-hotpal-prod {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 6px 6px;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  background: #fbfcfe;
+  color: #465064;
+  font-size: 11px;
+  cursor: pointer;
+}
+.cwb-hotpal-prod img { flex: none; width: 28px; height: 28px; border-radius: 6px; object-fit: cover; }
+.cwb-hotpal-prod span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cwb-hotpal-prod.on { border-color: var(--color-primary, #4f7cff); background: var(--color-primary-light, #eef3ff); color: var(--color-primary, #4f7cff); font-weight: 500; }
+.cwb-hotpal-sess {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 14px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--color-primary, #4f7cff);
+  color: #fff;
+}
+/* 编码 chips：全部＋编码（编码加粗＋名称省略），与面板关联商品同口径多选 */
+.cwb-hotpal-codes { display: flex; flex-wrap: wrap; gap: 6px; }
+.cwb-hotpal-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 9px;
+  border: 1px solid #e3e8f0;
+  border-radius: 6px;
+  background: #fbfcfe;
+  color: #465064;
+  font-size: 11px;
+  cursor: pointer;
+}
+.cwb-hotpal-code b { font-weight: 600; }
+.cwb-hotpal-code span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8b93a5; }
+.cwb-hotpal-code.on { border-color: var(--color-primary, #4f7cff); background: var(--color-primary-light, #eef3ff); color: var(--color-primary, #4f7cff); }
+.cwb-hotpal-code.on span { color: var(--color-primary, #4f7cff); }
+/* 键盘光标环：方向键当前停留项（区别于选中态 .on） */
+.cwb-hotpal-prod.cur,
+.cwb-hotpal-code.cur { box-shadow: 0 0 0 2px var(--color-primary-light, #eef3ff); }
+.cwb-hotpal-subs { flex: none; padding: 4px 0; }
+.cwb-hotpal-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-size: var(--fs-aux);
+  color: #33405c;
+  cursor: pointer;
+}
+.cwb-hotpal-row:hover { background: #f2f6ff; color: var(--color-primary, #4f7cff); }
+.cwb-hotpal-row.on { color: var(--color-primary, #4f7cff); font-weight: 500; }
+.cwb-hotpal-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 面板体：白底独立纵向滚动 */
 .cwb-body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px;
-  background: #f6f7f9;
+  padding: 12px 14px;
+  background: #fff;
   overflow-y: auto;
   scrollbar-width: none;
 }
 .cwb-body::-webkit-scrollbar { display: none; }
+/* 三大模块之间加大疏离（叠在 body gap 之上），避免连成一整块 */
+.cwb-body > section + section { margin-top: 14px; }
 
-.cwb-mod {
-  flex: none;
-  width: 100%;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid #e8eaef;
-  border-radius: 12px;
-  background: #fff;
-}
-.cwb-mod-t {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #1f2735;
-}
-.cwb-mod-t::before {
-  content: '';
-  flex: none;
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--color-primary, #4f7cff);
-}
-/* 商品知识头部（切换条→标题→SKU 区）放宽节奏：标题与下方 SKU 区留出分组间距 */
-.cwb-mod[data-mod='kb'] .cwb-mod-t { margin-bottom: 12px; }
+/* 模块标题行：商品信息标题＋编辑/取消/保存（动作归属该模块，不放面板头部） */
+.cwb-mod-h { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cwb-mod-h-t { font-size: 12px; font-weight: 600; color: #33405c; }
+.cwb-mod-h .cwb-kb-acts { margin-left: auto; }
 
-/* 商品知识操作钮：内联在标题行右端（不单独占底栏）；类名带 kb 前缀避标记会话 .cwb-foot 撞名 */
-.cwb-kb-acts { margin-left: auto; display: flex; gap: 8px; }
+/* 商品知识操作钮：内联在商品信息模块标题行右端（不单独占底栏）；类名带 kb 前缀避标记会话 .cwb-foot 撞名 */
+.cwb-kb-acts { display: flex; gap: 8px; }
 /* 编辑入口＝纯文字链接（无底色无描边），仅字体着主色 */
 .cwb-kb-link {
   border: none;
@@ -638,8 +912,21 @@
 /* 商品知识：ID 维度纵向叠放（SKU信息→编码chips→基础信息→图片/视频）；左 SKU 导轨＋右主内容 */
 .cwb-id-main { flex: 1; min-width: 0; }
 
-/* ============ 优化提示（第三页签）：店铺分四维卡 + 放宽售后阶段条 + 商品体验分卡 + 商品雷点 chips ============ */
+/* ============ 店铺·商品分面板：店铺分四维卡 + 放宽售后阶段条 + 商品分卡 + 商品雷点 chips ============ */
 .cwb-opt-sec-t { display: flex; align-items: center; gap: 8px; }
+/* 评分段折叠钮：标题行右端无边框纯图标箭头，展开时箭头翻转；无可见文案 */
+.cwb-opt-fold {
+  margin-left: auto;
+  display: inline-flex;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #8b93a5;
+  cursor: pointer;
+}
+.cwb-opt-fold:hover { color: var(--color-primary, #4f7cff); }
+.cwb-opt-fold svg { transition: transform 0.18s; }
+.cwb-opt-fold.open svg { transform: rotate(180deg); }
 .cwb-opt-badge {
   margin-left: auto;
   flex: none;
@@ -736,8 +1023,8 @@
 .cwb-add-prev { max-width: 100%; max-height: 200px; border-radius: 8px; object-fit: contain; background: #e6e9ef; }
 .cwb-add-name { font-size: 12px; color: #465064; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ============ Modal 组件样式仅在 .pm-page 作用域定义；客服工作台看板不在其内，按同规格补 .cwb-board 作用域（预览/新增弹窗共用） ============ */
-.cwb-board .mask {
+/* ============ Modal 组件样式仅在 .pm-page 作用域定义；客服工作台面板不在其内，按同规格补 .cwb-modalwrap 作用域（预览/新增弹窗共用） ============ */
+.cwb-modalwrap .mask {
   position: fixed;
   inset: 0;
   background: rgba(29, 33, 41, 0.4);
@@ -746,7 +1033,7 @@
   justify-content: center;
   z-index: 1000;
 }
-.cwb-board .modal {
+.cwb-modalwrap .modal {
   background: #fff;
   border-radius: var(--radius-lg, 12px);
   box-shadow: var(--shadow-lg, 0 8px 24px rgba(26, 34, 56, 0.12));
@@ -755,56 +1042,91 @@
   display: flex;
   flex-direction: column;
 }
-.cwb-board .modal.md { width: 640px; max-width: 94vw; }
-.cwb-board .modal-head { padding: 18px 20px; display: flex; align-items: center; border-bottom: 1px solid #e4e8ef; }
-.cwb-board .modal-head .m-title { font-size: 16px; font-weight: 600; color: #33405c; }
-.cwb-board .modal-head .m-sub { font-size: 12px; color: #8b93a5; margin-top: 3px; }
-.cwb-board .modal-head .x { margin-left: auto; cursor: pointer; color: #8b93a5; display: flex; padding: 2px; }
-.cwb-board .modal-head .x:hover { color: #33405c; }
-.cwb-board .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
-.cwb-board .modal-foot { padding: 14px 20px; display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #e4e8ef; }
+.cwb-modalwrap .modal.md { width: 640px; max-width: 94vw; }
+.cwb-modalwrap .modal-head { padding: 18px 20px; display: flex; align-items: center; border-bottom: 1px solid #e4e8ef; }
+.cwb-modalwrap .modal-head .m-title { font-size: 16px; font-weight: 600; color: #33405c; }
+.cwb-modalwrap .modal-head .m-sub { font-size: 12px; color: #8b93a5; margin-top: 3px; }
+.cwb-modalwrap .modal-head .x { margin-left: auto; cursor: pointer; color: #8b93a5; display: flex; padding: 2px; }
+.cwb-modalwrap .modal-head .x:hover { color: #33405c; }
+.cwb-modalwrap .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+.cwb-modalwrap .modal-foot { padding: 14px 20px; display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #e4e8ef; }
 /* 底栏钮 flex:1 会在弹窗 footer 被拉满，弹窗内改固定宽右对齐 */
-.cwb-board .modal-foot .cwb-kb-foot-btn { flex: none; width: 96px; }
+.cwb-modalwrap .modal-foot .cwb-kb-foot-btn { flex: none; width: 96px; }
 
-/* ---- 商品知识 / 详情图片 下划线页签（标题行内，替代模块标题文字） ---- */
-.cwb-kb-tabs { display: inline-flex; gap: 20px; }
-.cwb-kb-tabs button {
+/* ---- 图片信息对比面板：顶＝商品/SKU 切换条；下＝左商品图片（SKU主图/商品主图/详情图）｜右样品间图片（默认前三张），发丝线分栏同屏对照 ---- */
+.cwb-imgcmp-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.cwb-imgcmp-prods { display: flex; flex-wrap: wrap; gap: 8px; }
+.cwb-imgcmp-prod {
   position: relative;
-  border: none;
-  background: transparent;
-  padding: 0 0 6px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #7c8598;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.cwb-kb-tabs button:hover { color: #33405c; }
-.cwb-kb-tabs button.on {
-  color: #1f2735;
-  font-weight: 600;
-}
-.cwb-kb-tabs button.on::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--color-primary, #4f7cff);
-  border-radius: 1px;
-}
-
-/* ---- 详情图片页签：图型分组（分组随会话平台发布规范切换） ---- */
-/* 待补瓦片：虚线占位（无操作气泡），标签着警色 */
-.cwb-media-img.lack {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: 1px dashed #f0c39a;
-  background: #fffaf3;
-  color: #ff9a2e;
-  font-size: 11px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid #e4e8ef;
+  border-radius: 8px;
+  background: #fbfcfe;
+  cursor: pointer;
 }
-.cwb-media-t.warn { color: #ff7d00; }
-.cwb-di .cwb-media-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cwb-imgcmp-prod:hover { border-color: #c9d4ea; background: #f4f8ff; }
+.cwb-imgcmp-prod.on { border-color: var(--color-primary, #4f7cff); background: #f0f5ff; box-shadow: inset 0 0 0 1px var(--color-primary, #4f7cff); }
+.cwb-imgcmp-prod-img { width: 24px; height: 24px; flex: none; border-radius: 6px; object-fit: cover; background: #eef1f6; }
+.cwb-imgcmp-prod-n { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #465064; }
+.cwb-imgcmp-prod.on .cwb-imgcmp-prod-n { color: var(--color-primary, #4f7cff); font-weight: 500; }
+/* SKU 切换：胶囊 chips（缩略圆图＋名称），选中实线主色 */
+.cwb-imgcmp-skus { display: flex; flex-wrap: wrap; gap: 6px; }
+.cwb-imgcmp-sku {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 3px;
+  border: 1px dashed #d5dbe6;
+  border-radius: 999px;
+  background: #fff;
+  color: #7c8598;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cwb-imgcmp-sku img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+.cwb-imgcmp-sku span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cwb-imgcmp-sku.on { border-style: solid; border-color: var(--color-primary, #4f7cff); background: var(--color-primary-light, #eef3ff); color: var(--color-primary, #4f7cff); font-weight: 500; }
+
+/* 图片对比面板体：顶部切换条恒固定不随内容滚；左右两栏在栏内独立滚动、藏滚动条 */
+.cwb-body-img { overflow: hidden; }
+.cwb-body-img .cwb-imgcmp { flex: 1; min-height: 0; }
+.cwb-imgcmp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.cwb-imgcmp-l { overflow-y: auto; scrollbar-width: none; }
+.cwb-imgcmp-l::-webkit-scrollbar { display: none; }
+.cwb-imgcmp-l .cwb-sec-t { margin-top: 10px; }
+.cwb-imgcmp-l .cwb-sec-t:first-child { margin-top: 0; }
+.cwb-imgcmp-r {
+  min-width: 0;
+  border-left: 1px solid #f0f1f4;
+  padding-left: 14px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.cwb-imgcmp-r::-webkit-scrollbar { display: none; }
+.cwb-sample-row { display: flex; flex-direction: column; gap: 10px; }
+/* 对比面板图片瓦片：仅 1:1（左·商品图）与 9:16（右·样品间）两种比例，铺满各自栏宽 */
+.cwb-imgcmp .cwb-media { width: 100%; }
+.cwb-imgcmp .cwb-media-img { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+.cwb-imgcmp-r .cwb-media-img { aspect-ratio: 9 / 16; }
+/* 展开更多/收起：无边框纯文字链接，与上方样品间图片水平居中对齐 */
+.cwb-imgcmp-more {
+  display: block;
+  width: fit-content;
+  margin: 8px auto 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--color-primary, #4f7cff);
+  font-size: 12px;
+  cursor: pointer;
+}
+.cwb-imgcmp-more:hover { text-decoration: underline; }

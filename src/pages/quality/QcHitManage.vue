@@ -5,7 +5,7 @@
  * 责任部门配在小类上且支持多选（概览/监控列表的问题责任部门同口径 QC_DEPTS） ---------- */
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { DEPT_COLOR, QC_DEPTS } from './qcCenterData';
-import { onlineHitCats, type OnlineHitCat, type OnlineHitSub } from './qcOnlineData';
+import { onlineHitCats, removeHitSubFromSeed, syncHitSubToSeed, type OnlineHitCat, type OnlineHitSub } from './qcOnlineData';
 import { pushToast } from '../../components/toast';
 import MultiSelect from '../../components/MultiSelect.vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
@@ -144,6 +144,8 @@ const catMenu = (c: OnlineHitCat): MoreActionItem[] => [
 
 /* ---------- 子问题表单：关键词标签编辑（同知识库素材弹窗交互）；责任部门多选 ---------- */
 const form = ref<OnlineHitSub | null>(null);
+/* 推送客服看板开关（弹窗 footer 左端）：开启=该小类连同大类进入客服工作台接待看板打标源 */
+const formPush = ref(false);
 const formDepts = ref<string[]>([QC_DEPTS[0]]);
 /* 稽查数据类型：参与该子问题命中分析的数据源（多选、至少一项）；未选中者不参与分析，缺省三类全参与 */
 const AUDIT_SOURCES = ['聊天记录', '售后原因', '评价数据'];
@@ -184,6 +186,7 @@ const openCreate = () => {
   kwCreating.value = false;
   formDepts.value = [QC_DEPTS[0]];
   formAudit.value = [...AUDIT_SOURCES];
+  formPush.value = true;
 };
 const openEdit = (s: OnlineHitSub) => {
   form.value = { ...s, keywords: [...s.keywords], depts: [...s.depts] };
@@ -191,21 +194,25 @@ const openEdit = (s: OnlineHitSub) => {
   kwCreating.value = false;
   formDepts.value = [...s.depts];
   formAudit.value = s.auditSources?.length ? [...s.auditSources] : [...AUDIT_SOURCES];
+  formPush.value = !!s.pushCs;
 };
 const saveForm = () => {
   if (!form.value || !cur.value) return;
   const kws = [...kwTags.tags];
   const depts = [...formDepts.value];
   const audit = [...formAudit.value];
-  if (form.value.id) {
-    const list = cur.value.subs;
-    const i = list.findIndex((x) => x.id === form.value!.id);
-    if (i >= 0) list[i] = { ...form.value, keywords: kws, depts, auditSources: audit };
+  const saved: OnlineHitSub = { ...form.value, keywords: kws, depts, auditSources: audit, pushCs: form.value.fixed ? form.value.pushCs : formPush.value };
+  if (saved.id) {
+    const i = cur.value.subs.findIndex((x) => x.id === saved.id);
+    if (i >= 0) cur.value.subs[i] = saved;
     pushToast('已保存子问题修改');
   } else {
-    cur.value.subs.push({ ...form.value, id: `HS-${Date.now()}`, keywords: kws, depts, auditSources: audit });
+    saved.id = `HS-${Date.now()}`;
+    cur.value.subs.push(saved);
     pushToast('已新增子问题');
   }
+  /* 推送态镜像进共享种子：客服工作台接待看板打标源只展示已推送小类及其大类 */
+  if (!saved.fixed) syncHitSubToSeed(cur.value.name, saved);
   form.value = null;
 };
 const toggleOn = (s: OnlineHitSub) => {
@@ -215,6 +222,7 @@ const toggleOn = (s: OnlineHitSub) => {
 const doDelete = () => {
   if (!delTarget.value || !cur.value) return;
   cur.value.subs = cur.value.subs.filter((x) => x.id !== delTarget.value!.id);
+  removeHitSubFromSeed(delTarget.value.id);
   pushToast(`已删除 ${delTarget.value.name}`);
   delTarget.value = null;
 };
@@ -319,7 +327,7 @@ const doDelete = () => {
     <div class="opt-form">
       <div v-if="!form.fixed" class="sg-field">
         <label>子问题名称</label>
-        <input class="sg-input" :value="form.name" placeholder="如：数量不足" @input="form.name = ($event.target as HTMLInputElement).value">
+        <input class="sg-input" :value="form.name" placeholder="如：商品主体漏发" @input="form.name = ($event.target as HTMLInputElement).value">
       </div>
       <div v-if="!form.fixed" class="sg-field">
         <label>AI分析提示语</label>
@@ -351,6 +359,13 @@ const doDelete = () => {
       </div>
     </div>
     <template #foot>
+      <button
+        v-if="!form.fixed"
+        type="button"
+        class="qc-hm-push"
+        :title="formPush ? '已推送：该问题大类与小类展示在客服接待看板打标源' : '开启后把该问题大类与小类推送到客服接待看板'"
+        @click="formPush = !formPush"
+      ><span class="sc-switch" :class="{ on: formPush }"><i /></span>推送客服看板</button>
       <button class="btn" @click="form = null">取消</button>
       <button class="btn primary" :disabled="!form.name.trim() || !formDepts.length || !formAudit.length" @click="saveForm">保存</button>
     </template>
@@ -361,7 +376,7 @@ const doDelete = () => {
     <div class="opt-form">
       <div class="sg-field">
         <label>大类名称</label>
-        <input v-model="catName" class="sg-input" placeholder="如：少发">
+        <input v-model="catName" class="sg-input" placeholder="如：仓库发货问题">
       </div>
       <div class="sg-field">
         <label>AI分析提示语</label>

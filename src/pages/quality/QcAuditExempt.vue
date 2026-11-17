@@ -1,9 +1,8 @@
 <script setup lang="ts">
-/* ---------- 稽查模型配置 · 豁免机制：类型 → 条件 → 方式 逐条命中，命中后该商品当期豁免稽查评分 ---------- */
-import { computed, ref } from 'vue';
+/* ---------- 稽查模型配置 · 豁免机制段：平台由合并页统一下发；类型 → 条件 → 方式 逐条命中，命中后该商品当期豁免稽查评分 ---------- */
+import { computed, ref, watch } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import {
-  AUDIT_PLATS,
   DEFAULT_EXEMPTS,
   EXEMPT_METRICS,
   EXEMPT_MODES,
@@ -21,8 +20,10 @@ import {
   type ExemptRule,
   type ExemptType,
 } from './qcAuditData';
-import { SHOP_LOGO } from './qcOnlineData';
 import { pushToast } from '../../components/toast';
+
+/* 平台维度由合并页（权重与豁免）统一持有，本段只展示/编辑当前平台的豁免规则 */
+const props = defineProps<{ plat: AuditPlat }>();
 
 const KEY = 'funion:auditExempts';
 const load = (): ExemptRule[] => {
@@ -64,15 +65,18 @@ const TYPE_META: Record<ExemptType, { bg: string; color: string }> = {
 };
 const modeText = (r: ExemptRule) => (r.mode === '免考核' ? '免考核' : r.mode === '减权系数' ? `减权 ×${r.value.toFixed(1)}` : `延迟 ${r.value} 天考核`);
 
-/* 列表序：先按类型（同 EXEMPT_TYPES 序）再按平台（同 AUDIT_PLATS 序）；全平台通用的编码维度规则置末 */
-const platIdx = (p?: AuditPlat) => (p ? AUDIT_PLATS.indexOf(p) : 99);
+/* 列表序：仅当前平台规则，按类型（同 EXEMPT_TYPES 序）排列 */
 const sortedRules = computed(() =>
-  [...rules.value].sort((a, b) => EXEMPT_TYPES.indexOf(a.type) - EXEMPT_TYPES.indexOf(b.type) || platIdx(a.plat) - platIdx(b.plat)),
+  rules.value
+    .filter((r) => r.plat === props.plat)
+    .sort((a, b) => EXEMPT_TYPES.indexOf(a.type) - EXEMPT_TYPES.indexOf(b.type)),
 );
+/* 平台切换：关掉编辑中的抽屉，避免表单平台与页面平台错位 */
+watch(() => props.plat, () => { showModal.value = false; });
 
 const openAdd = () => {
   editing.value = null;
-  form.value = { id: '', type: '新品豁免', plat: '淘宝', name: '', cond: '', conds: defaultCondsOf('新品豁免'), mode: '免考核', value: 0, enabled: true, updatedAt: '' };
+  form.value = { id: '', type: '新品豁免', plat: props.plat, name: '', cond: '', conds: defaultCondsOf('新品豁免'), mode: '免考核', value: 0, enabled: true, updatedAt: '' };
   showModal.value = true;
 };
 const openEdit = (r: ExemptRule) => {
@@ -137,36 +141,35 @@ const save = () => {
   pushToast('豁免机制配置已保存');
 };
 const reset = () => {
-  rules.value = structuredClone(DEFAULT_EXEMPTS);
-  pushToast('已恢复默认豁免规则');
+  /* 仅恢复当前平台默认规则，其它平台配置不受影响 */
+  const defaults = structuredClone(DEFAULT_EXEMPTS).filter((d) => d.plat === props.plat);
+  rules.value = [...rules.value.filter((r) => r.plat !== props.plat), ...defaults];
+  pushToast(`已恢复「${props.plat}」默认豁免规则`);
 };
 </script>
 
 <template>
-  <div class="qc-head qc-head-col">
-    <div class="qc-title">豁免机制</div>
-    <div class="qc-pm-sub">豁免按「类型 → 条件 → 方式」逐条命中：商品 / 店铺豁免按平台独立配置，各平台标准不通用</div>
-  </div>
-  <div class="qc-au-wrap">
-    <div class="qc-au-banner">
-      <span class="qc-au-banner-ico">!</span>
-      <span>命中任一启用的豁免规则后，该商品当考核周期不参与稽查评分；减权系数按比例降低稽查权重，延迟考核顺延对应天数后再计入。</span>
-    </div>
-
-    <div class="qc-au-card">
-      <div class="qc-au-card-hd">
-        <span class="qc-au-card-t">豁免规则</span>
-        <span class="qc-au-tip">共 {{ rules.length }} 条 · 生效 {{ rules.filter((r) => r.enabled).length }} 条</span>
+  <div class="qc-au-sec">
+    <div class="qc-au-sec-hd">
+      <span class="qc-au-sec-t">豁免机制</span>
+      <div class="qc-au-headops">
+        <span class="qc-au-tip">共 {{ sortedRules.length }} 条 · 生效 {{ sortedRules.filter((r) => r.enabled).length }} 条</span>
         <button type="button" class="sg-btn primary sm" @click="openAdd">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
           新增豁免
         </button>
       </div>
+    </div>
+    <div class="qc-au-banner">
+      <span class="qc-au-banner-ico">!</span>
+      <span>豁免按「类型 → 条件 → 方式」逐条命中，仅对「{{ plat }}」平台生效：命中任一启用规则后，该商品当考核周期不参与稽查评分；减权系数按比例降低稽查权重，延迟考核顺延对应天数后再计入。</span>
+    </div>
+
+    <div class="qc-au-card">
       <table class="qc-au-tbl">
         <thead>
           <tr>
             <th style="width: 110px">豁免类型</th>
-            <th style="width: 110px">适用平台</th>
             <th>规则名称</th>
             <th>豁免条件</th>
             <th style="width: 130px">豁免方式</th>
@@ -178,10 +181,6 @@ const reset = () => {
         <tbody>
           <tr v-for="r in sortedRules" :key="r.id" :class="r.enabled ? '' : 'off'">
             <td><span class="qc-au-tag" :style="{ background: TYPE_META[r.type].bg, color: TYPE_META[r.type].color }">{{ r.type }}</span></td>
-            <td>
-              <span v-if="r.plat" class="qc-au-platchip"><img class="plat-logo" :src="SHOP_LOGO[r.plat]" :alt="r.plat">{{ r.plat }}</span>
-              <span v-else class="qc-au-allplat">全平台通用</span>
-            </td>
             <td>{{ r.name }}</td>
             <td class="qc-au-plat">{{ r.cond }}</td>
             <td>{{ modeText(r) }}</td>
@@ -219,15 +218,6 @@ const reset = () => {
           <div class="sg-field">
             <label>豁免类型<span class="qc-au-req">*</span></label>
             <BubbleSelect class-name="sg-select" :options="typeOpts" :value="form.type" @change="(v: string) => pickType(v as ExemptType)" />
-          </div>
-          <!-- 适用平台：商品/店铺维度按平台独立配置，四平台图标胶囊单选；同类型每平台仅一条 -->
-          <div class="sg-field">
-            <label>适用平台<span class="qc-au-req">*</span></label>
-            <div class="qc-au-platpills">
-              <button v-for="p in AUDIT_PLATS" :key="p" type="button" class="qc-au-platpill" :class="form.plat === p ? 'on' : ''" @click="form.plat = p">
-                <img class="plat-logo" :src="SHOP_LOGO[p]" :alt="p">{{ p }}
-              </button>
-            </div>
           </div>
           <div class="sg-field">
             <label>豁免条件<span class="qc-au-req">*</span></label>

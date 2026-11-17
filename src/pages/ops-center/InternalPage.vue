@@ -48,23 +48,27 @@ const onAction = (row: ProductRow, action: string) => {
   }
 };
 
-/* 黑品库（店铺级限制）：弹窗展示该商品已添加到的店铺，并按 全部店铺/指定店铺 选择范围写入各店铺黑品限制 */
+/* 黑品库（店铺级限制）：先选平台再选店铺（同黑品库模块母链接添加交互），弹窗回显该平台已添加店铺并按 全部店铺/指定店铺 写入各店铺黑品限制 */
 const blTarget = ref<ProductRow | null>(null);
 const blScope = ref<'all' | 'some'>('some');
 const blSel = ref<Set<string>>(new Set());
+const blPlatOpts = computed(() => [...new Set(BL_SHOP_OPTIONS.map((s) => s.platform))]);
+const blPlat = ref('');
 const openBlTarget = (row: ProductRow) => {
   blTarget.value = row;
+  blPlat.value = blPlatOpts.value[0] ?? '';
   blScope.value = 'some';
   blSel.value = new Set();
 };
+const blPlatShops = computed(() => BL_SHOP_OPTIONS.filter((s) => s.platform === blPlat.value));
 const blAddedShops = computed(() => {
   const r = blTarget.value;
   if (!r) return [] as BlShopOption[];
-  return BL_SHOP_OPTIONS.filter((s) => shopBlacklistOf(s.shopId).some((e) => e.dim === '商品ID' && e.value === r.pid));
+  return blPlatShops.value.filter((s) => shopBlacklistOf(s.shopId).some((e) => e.dim === '商品ID' && e.value === r.pid));
 });
 const blPickableShops = computed(() => {
   const added = new Set(blAddedShops.value.map((s) => s.shopId));
-  return BL_SHOP_OPTIONS.filter((s) => !added.has(s.shopId));
+  return blPlatShops.value.filter((s) => !added.has(s.shopId));
 });
 const toggleBlShop = (shopId: string) => {
   const next = new Set(blSel.value);
@@ -79,11 +83,11 @@ const submitBlAdd = () => {
     ? blPickableShops.value
     : blPickableShops.value.filter((s) => blSel.value.has(s.shopId));
   if (!targets.length) {
-    pushToast(blScope.value === 'all' ? '该商品已在全部店铺黑品限制中' : '请选择要添加的店铺', 'warning');
+    pushToast(blScope.value === 'all' ? '该商品已在该平台全部店铺黑品限制中' : '请选择要添加的店铺', 'warning');
     return;
   }
   targets.forEach((s) => addShopBlacklist(s.shopId, '商品ID', r.pid, { name: r.pname, goodsId: r.pid }));
-  pushToast(`已添加到黑品库（${targets.length} 家店铺）`);
+  pushToast(`已添加到黑品库（${blPlat.value} ${targets.length} 家店铺）`);
   blTarget.value = null;
 };
 
@@ -250,6 +254,15 @@ const sortedRows = computed(() => {
     <div class="ib-bl-prod">
       <div class="ib-bl-pname">{{ blTarget.pname }}</div>
       <div class="ib-bl-pid">母链接：{{ blTarget.pid }}</div>
+    </div>
+    <div class="ib-bl-field">
+      <div class="ib-bl-label">平台</div>
+      <BubbleSelect
+        class-name="ib-select ib-bl-plat"
+        :value="blPlat"
+        :options="blPlatOpts"
+        @change="(v: string) => { blPlat = v; blSel = new Set(); }"
+      />
     </div>
     <div class="ib-bl-field">
       <div class="ib-bl-label">已添加店铺</div>

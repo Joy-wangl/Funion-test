@@ -19,11 +19,15 @@ const DIM_TABS: { key: DimKey; label: string; metrics: { name: string; unit: str
     metrics: [
       { name: '订单量', unit: '单' }, { name: '退货率', unit: '%' },
       { name: '售后单量', unit: '单' }, { name: '问题售后单量', unit: '单' }, { name: '售后占比', unit: '%' },
+      { name: '客服打标数量', unit: '个' },
     ],
   },
   {
     key: 'chat', label: '聊天记录维度',
-    metrics: [{ name: '会话数', unit: '条' }, { name: '风险会话数', unit: '条' }, { name: '聊天风险率', unit: '%' }],
+    metrics: [
+      { name: '会话数', unit: '条' }, { name: '风险会话数', unit: '条' }, { name: '聊天风险率', unit: '%' },
+      { name: '客服打标数量', unit: '个' },
+    ],
   },
   {
     key: 'review', label: '评价维度',

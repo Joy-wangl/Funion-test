@@ -68,7 +68,8 @@ const highlightParts = (text: string, phs: string[]): Part[] => {
         <div class="b-av">{{ m.role === 'buyer' ? '买' : m.role === 'ai' ? 'AI' : '服' }}</div>
         <div class="b-main">
           <div class="b-meta">{{ m.role === 'buyer' ? '买家' : m.role === 'ai' ? 'AI 回复' : '客服' }} · {{ m.time }}</div>
-          <div class="b-text">
+          <img v-if="m.img" class="b-img" :src="m.img" alt="会话图片">
+          <div v-if="m.text" class="b-text">
             <template v-for="(seg, j) in highlightParts(m.text, phrases)" :key="j">
               <mark v-if="seg.mark">{{ seg.text }}</mark>
               <template v-else>{{ seg.text }}</template>

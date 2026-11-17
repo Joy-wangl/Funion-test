@@ -18,6 +18,8 @@ const props = defineProps<{
   subFilter?: string | null;
   /** 提供时关联售后渲染为「售后单」按钮，点击前往对应售后单信息（缺省仍展示单号 chip） */
   onAfter?: (no: string) => void;
+  /** 提供时卡头右端渲染「商品信息」入口，点击前往关联商品场景并带入该会话编码归属商品ID */
+  onGoods?: () => void;
   /** 商品维度：隐藏店铺段（logo+店名），命中类型标签独占第二行 */
   hideShop?: boolean;
   /** 客服打标：sessionId → csTag 映射（只读展示，同命中问题类型样式） */
@@ -62,6 +64,7 @@ const csTag = computed(() => (props.csTagMap ? props.csTagMap[cur.value.id] : un
         <span class="tag blue">{{ csTag }}</span>
       </span>
       <span class="s-right">
+        <a v-if="onGoods" class="s-link" @click.stop="onGoods()">商品信息</a>
         <a
           v-if="orders.length && onAfter"
           class="s-link"

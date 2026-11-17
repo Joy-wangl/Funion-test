@@ -41,6 +41,7 @@ import PieChart from './PieChart.vue';
 import ProblemTrendChart from './ProblemTrendChart.vue';
 import StatusTag from './StatusTag.vue';
 import QcSectionHead from './QcSectionHead.vue';
+import QcRangeToggle from './QcRangeToggle.vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 
 const props = defineProps<{
@@ -54,12 +55,8 @@ const props = defineProps<{
   onPickAfter?: (seed: AfterJump) => void;
 }>();
 
-const rangeOv = ref<RangeKey>('custom');
-const rangeShare = ref<RangeKey>('custom');
-const rangeTrend = ref<RangeKey>('custom');
-const customOv = ref<DateRange>({ ...DEFAULT_CUSTOM_RANGE });
-const customShare = ref<DateRange>({ ...DEFAULT_CUSTOM_RANGE });
-const customTrend = ref<DateRange>({ ...DEFAULT_CUSTOM_RANGE });
+const range = ref<RangeKey>('custom');
+const custom = ref<DateRange>({ ...DEFAULT_CUSTOM_RANGE });
 
 const ranking = computed(() => problemTypeRanking());
 const topKey = ref<'refundRate' | 'chatRate'>('refundRate');
@@ -68,12 +65,12 @@ const ovCodes = computed(() => (props.online ? ONLINE_OV.codes : totalCodes()));
 const ovJunk = computed(() => (props.online ? ONLINE_OV.junk : markedJunkCount()));
 const ovTotals = computed(() => (props.online
   ? { orders: ONLINE_OV.orders, chatHits: ONLINE_OV.chatHits }
-  : rangeEventTotals(rangeOv.value, customOv.value)));
-const shareCounts = computed(() => (props.online ? ONLINE_TYPE_COUNTS : rangeTypeCounts(rangeShare.value, customShare.value)));
+  : rangeEventTotals(range.value, custom.value)));
+const shareCounts = computed(() => (props.online ? ONLINE_TYPE_COUNTS : rangeTypeCounts(range.value, custom.value)));
 const shareTotals = computed(() => (props.online
   ? { orders: ONLINE_OV.orders }
-  : rangeEventTotals(rangeShare.value, customShare.value)));
-const deptCounts = computed(() => (props.online ? ONLINE_DEPT_COUNTS : rangeDeptCounts(rangeShare.value, customShare.value)));
+  : rangeEventTotals(range.value, custom.value)));
+const deptCounts = computed(() => (props.online ? ONLINE_DEPT_COUNTS : rangeDeptCounts(range.value, custom.value)));
 /* 部门下拉（品控-线上）：只看当前部门的问题类型占比与部门占比，默认全部 */
 const shareDept = ref('全部');
 const deptOpts = ['全部', ...QC_DEPTS];
@@ -82,8 +79,8 @@ const onShareDept = (v: string) => { shareDept.value = v; detailType.value = nul
 const sharePlat = ref('全部平台');
 const platOpts = ['全部平台', ...QC_PLATFORMS];
 const onSharePlat = (v: string) => { sharePlat.value = v; detailType.value = null; };
-const trend = computed(() => (props.online ? onlineTrend() : problemTrendData(rangeTrend.value, customTrend.value)));
-const trendOrders = computed(() => (props.online ? onlineOrderTrend() : orderTrendData(rangeTrend.value, customTrend.value)));
+const trend = computed(() => (props.online ? onlineTrend() : problemTrendData(range.value, custom.value)));
+const trendOrders = computed(() => (props.online ? onlineOrderTrend() : orderTrendData(range.value, custom.value)));
 
 /* 线上类型占比口径：部门、平台双下拉组合收敛（未选则回全局口径）；
    部门选中＝只展示该部门负责的问题类型（deptShareTypeCounts），平台选中＝按平台拆分 */
@@ -151,9 +148,17 @@ const afterCard = computed(() => {
 </script>
 
 <template>
+  <!-- 页头标题行（同售后数据页头）：左标题＋右全页统一查询条件（时间档＋自定义＋平台），原各区块头上的查询条已移除 -->
+  <div class="qc-as-page-head">
+    <b class="qc-as-page-title">数据总览</b>
+    <div class="qc-as-page-tools">
+      <QcRangeToggle :value="range" :custom="custom" :on-change="(r: RangeKey) => (range = r)" :on-custom="(d: DateRange) => (custom = d)" />
+      <BubbleSelect v-if="online" class-name="sg-select qc-share-plat" :value="sharePlat" :options="platOpts" @change="onSharePlat" />
+    </div>
+  </div>
+
   <!-- 数据总览 + 问题类型占比：共用一块白色面板 -->
   <div class="qc-ov-panel">
-    <QcSectionHead title="数据总览" :range="rangeOv" :custom="customOv" :on-range="(r: RangeKey) => (rangeOv = r)" :on-custom="(d: DateRange) => (customOv = d)" />
     <div class="qc-flat-grid cols-5">
       <div class="flat-card">
         <div class="k">监控系列编码数</div>
@@ -192,7 +197,7 @@ const afterCard = computed(() => {
       </div>
     </div>
     <div class="qc-ov-divider" />
-    <QcSectionHead title="问题类型占比" :range="rangeShare" :custom="customShare" :on-range="(r: RangeKey) => (rangeShare = r)" :on-custom="(d: DateRange) => (customShare = d)">
+    <QcSectionHead title="问题类型占比">
       <template #title>
         <template v-if="detailType">
           <button type="button" class="qc-detail-back" title="返回全部大类" @click="detailType = null">
@@ -202,10 +207,7 @@ const afterCard = computed(() => {
         </template>
         <template v-else>问题类型占比</template>
       </template>
-      <template v-if="online && !detailType">
-        <BubbleSelect class-name="sg-select qc-share-plat" :value="sharePlat" :options="platOpts" @change="onSharePlat" />
-        <BubbleSelect class-name="sg-select qc-share-dept" :value="shareDept" :options="deptOpts" @change="onShareDept" />
-      </template>
+      <BubbleSelect v-if="online && !detailType" class-name="sg-select qc-share-dept" :value="shareDept" :options="deptOpts" @change="onShareDept" />
     </QcSectionHead>
     <div class="qc-share-row">
       <div class="qc-flat-grid cols-3 qc-share-cards">
@@ -261,7 +263,7 @@ const afterCard = computed(() => {
 
   <!-- 问题趋势与 TOP 问题商品：整体置入白底模块，与上方模块一致 -->
   <div class="qc-ov-panel qc-trend-ov">
-    <QcSectionHead title="问题趋势与 TOP 问题商品" :range="rangeTrend" :custom="customTrend" :on-range="(r: RangeKey) => (rangeTrend = r)" :on-custom="(d: DateRange) => (customTrend = d)" />
+    <QcSectionHead title="问题趋势与 TOP 问题商品" />
     <div class="qc-trend-row">
       <div class="qc-trend-panel">
         <ProblemTrendChart :labels="trend.labels" :series="trendSeries" :orders="trendOrders.points" />

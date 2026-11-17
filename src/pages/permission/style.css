@@ -1571,3 +1571,19 @@
 
 /* 无商品回显（编码类未命中商品行）：灰底占位图块保持单元格同构（店铺黑品限制复用） */
 .ops-center .bl-thumb-ph { background: var(--color-fill); border-color: var(--color-border); }
+
+/* ===== 成员权限：统一成员视图／岗位管理（2026-11-15 新增） ===== */
+.pm-page .rbac-am-field { display: flex; align-items: center; gap: 12px; }
+.pm-page .rbac-am-field + .rbac-am-field { margin-top: 14px; }
+.pm-page .rbac-am-field.stack { align-items: flex-start; }
+.pm-page .rbac-am-field .lb { flex: none; width: 64px; font-size: var(--fs-base); color: var(--text-2); }
+.pm-page .rbac-am-field .input { flex: 1; min-width: 0; }
+/* 特异性须压过 .ops-center .pm-page .input 的 40px 定高，否则 textarea 被压成单行 */
+.ops-center .pm-page textarea.input { height: auto; padding: 8px 10px; resize: none; line-height: 1.6; }
+.pm-page .post-bar { padding: 2px 0 14px; }
+.pm-page .post-table .th-name { width: 220px; }
+.pm-page .post-table .th-op, .pm-page .post-table .td-op { width: 120px; text-align: right; }
+.pm-page .pp-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: var(--fs-base); color: var(--text-1); }
+/* 修饰类禁命名为 .top：OpsCenter.css 的壳顶栏规则 .ops-center .top 会泄漏进无 Teleport 弹窗 */
+.pm-page .pp-row.major { font-weight: 500; margin-top: 4px; }
+.pm-page .pp-row.sub { padding-left: 26px; color: var(--text-2); }

@@ -174,21 +174,21 @@ const query = () => {
             在线状态
             <svg class="sort-th-ico" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
               <path d="M6 1.2l3.4 4H2.6l3.4-4z" :fill="sortCls('net') === 'asc' ? 'var(--color-primary)' : '#c3c9d4'" />
-              <path d="M6 12.8l-3.4-4h6.8l3.4 4z" :fill="sortCls('net') === 'desc' ? 'var(--color-primary)' : '#c3c9d4'" />
+              <path d="M6 12.8l-3.4-4h6.8l-3.4 4z" :fill="sortCls('net') === 'desc' ? 'var(--color-primary)' : '#c3c9d4'" />
             </svg>
           </button>
           <button type="button" :class="{ on: sort?.key === 'recv' }" title="点击排序：接待数" @click="clickSort('recv')">
             接待
             <svg class="sort-th-ico" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
               <path d="M6 1.2l3.4 4H2.6l3.4-4z" :fill="sortCls('recv') === 'asc' ? 'var(--color-primary)' : '#c3c9d4'" />
-              <path d="M6 12.8l-3.4-4h6.8l3.4 4z" :fill="sortCls('recv') === 'desc' ? 'var(--color-primary)' : '#c3c9d4'" />
+              <path d="M6 12.8l-3.4-4h6.8l-3.4 4z" :fill="sortCls('recv') === 'desc' ? 'var(--color-primary)' : '#c3c9d4'" />
             </svg>
           </button>
           <button type="button" :class="{ on: sort?.key === 'unreplied' }" title="点击排序：未回复数" @click="clickSort('unreplied')">
             未回复
             <svg class="sort-th-ico" width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
               <path d="M6 1.2l3.4 4H2.6l3.4-4z" :fill="sortCls('unreplied') === 'asc' ? 'var(--color-primary)' : '#c3c9d4'" />
-              <path d="M6 12.8l-3.4-4h6.8l3.4 4z" :fill="sortCls('unreplied') === 'desc' ? 'var(--color-primary)' : '#c3c9d4'" />
+              <path d="M6 12.8l-3.4-4h6.8l-3.4 4z" :fill="sortCls('unreplied') === 'desc' ? 'var(--color-primary)' : '#c3c9d4'" />
             </svg>
           </button>
         </div>

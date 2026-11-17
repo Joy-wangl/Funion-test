@@ -5,7 +5,8 @@ export type SortKey =
   | 'orders' | 'refundRate' | 'afterSales' | 'chatRiskHits'
   | 'afterRate'
   | 'chatTotal' | 'chatRisk' | 'chatRate'
-  | 'reviewTotal' | 'reviewBad' | 'reviewRate';
+  | 'reviewTotal' | 'reviewBad' | 'reviewRate'
+  | 'hitCount';
 
 /** 订单数据复合列可选排序指标（线上口径：订单 + 售后单 + 售后率，退款订单已下线不再提供） */
 export const ORDER_SORT_METRICS: { key: SortKey; label: string }[] = [
@@ -148,6 +149,8 @@ const props = defineProps<{
   onPickDept?: (s: QcCenterSeries, dept: string) => void;
   /** 品控-线上：操作列「关联ID」点击，按系列下商品编码跳店铺商品列表查询 */
   onCodes?: (codes: string[]) => void;
+  /** 品控-线上：系列级「关联ID」点击，代入店铺商品「系列编码」查询条件 */
+  onSeriesJump?: (name: string) => void;
   /** 品控-线上：操作列「优化任务」点击，按该系列发起编码优化待办 */
   onOpt?: (s: QcCenterSeries) => void;
   /** 品控-线上：操作列「查看优化任务」点击（优化中行），打开关联待办详情抽屉 */
@@ -483,7 +486,9 @@ watch(page, (v) => { jumpVal.value = String(v); });
             </span>
           </SortTh>
           <th style="width: 230px">上架平台</th>
-          <th>命中问题类型</th>
+          <!-- 线上壳命中问题类型可排序：数量＝当前问题来源下各行芯片计数合计（客服打标态即客服打标数量） -->
+          <SortTh v-if="online" label="命中问题类型" :state="sortState('hitCount')" @sort="props.onToggleSort('hitCount')" />
+          <th v-else>命中问题类型</th>
           <th v-if="!online" style="width: 90px">健康等级</th>
           <th v-if="!online" style="width: 180px">命中标签</th>
           <th style="width: 260px">问题涉及部门</th>
@@ -509,6 +514,7 @@ watch(page, (v) => { jumpVal.value = String(v); });
             :on-pick-type="(t: string) => props.onPickType?.(s, t)"
             :on-pick-dept="(d: string) => props.onPickDept?.(s, d)"
             :on-codes="props.onCodes"
+            :on-series-jump="props.onSeriesJump"
             :on-opt="props.onOpt ? () => props.onOpt?.(s) : undefined"
             :on-view-opt="props.onViewOpt ? () => props.onViewOpt?.(s) : undefined"
           />

@@ -45,6 +45,7 @@ import QcAfterOrdersPanel from './QcAfterOrdersPanel.vue';
 import QcDateRangePicker from './QcDateRangePicker.vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import Modal from '../../components/Modal.vue';
+import QcGoodsCompareModal from './QcGoodsCompareModal.vue';
 
 const props = defineProps<{
   series: QcCenterSeries;
@@ -170,10 +171,10 @@ const platMatch = (p: string) => !prodPlat.value || p === prodPlat.value;
 
 /* 售后/聊天证据的类型口径 → 问题类型大类（线上壳证据已是大类口径，原样透传） */
 const AS_TO_QC: Record<string, string> = {
-  质量问题: '质量问题',
+  质量问题: '商品质量问题',
   描述不符: '描述/宣传不符',
   物流破损: '包装破损',
-  少件漏发: '少发',
+  少件漏发: '仓库发货问题',
 };
 const normType = (t: string) => AS_TO_QC[t] ?? t;
 
@@ -209,6 +210,13 @@ const REV_RATE_OPTIONS = [
 const onRevRate = (v: string) => { revRate.value = v; };
 /* 售后单场景查询条件 pill：售后类型（与平台、小类行同语言，即时生效） */
 const afterTypeSel = ref<string | null>(null);
+/* 行级条件（会话数据平台行右端 / 售后数据售后类型行右端）：有没有会话 / 是否有客服标签，两场景同名同选项 */
+const SESS_OPTS = ['全部', '有会话', '无会话'];
+const TAG_OPTS = ['全部', '已打标', '未打标'];
+const afterSess = ref('全部');
+const afterTagged = ref('全部');
+const chatSess = ref('全部');
+const chatTagged = ref('全部');
 /* 问题类型切换：饼图图例/扇区点击切至对应类型，再点同一类型回到全部 */
 const entryType = props.initialTypes?.length === 1 ? props.initialTypes[0] : null;
 const activeType = ref<string | null>(entryType);
@@ -231,6 +239,8 @@ const pickSub = (s: string) => {
   activeSub.value = activeSub.value === s ? null : s;
 };
 const fullId = ref<string | null>(null);
+/* 商品对比弹窗（商品维度头部入口）：上架图 vs 样品间实拍，默认跟随左轨选中 SKU */
+const cmpOpen = ref(false);
 const selCode = computed(() => (codeTab.value === 'all' ? null : props.series.codes.find((c) => c.code === codeTab.value) ?? null));
 const selCodes = computed(() => (selCode.value ? [selCode.value] : props.series.codes));
 
@@ -256,9 +266,13 @@ const hits = computed(() => platformProblemHits(selCodes.value));
 
 /* 聊天核查随类型/小类切换收敛：选中时仅展示命中该大类（且该小类）的会话 */
 const viewSessions = computed(() => (activeType.value || activeSub.value
-  ? sessions.value.filter((s) => s.hits.some((h) =>
+  ? qSessions.value.filter((s) => s.hits.some((h) =>
     (!activeType.value || normType(h.type) === activeType.value) && (!activeSub.value || h.sub === activeSub.value)))
-  : sessions.value));
+  : qSessions.value));
+/* 会话行级条件（会话数据场景）：有没有会话＝会话是否有对话记录；是否有客服标签＝关联售后单是否已客服打标 */
+const qSessions = computed(() => sessions.value.filter((s) => (chatSess.value === '全部'
+  || (chatSess.value === '有会话') === !!s.messages.length)
+  && (chatTagged.value === '全部' || (chatTagged.value === '已打标') === !!csTagMap.value[s.id])));
 const sessionTabs = computed(() => {
   const counts = new Map<string, number>();
   viewSessions.value.forEach((s) => counts.set(s.platform, (counts.get(s.platform) ?? 0) + 1));
@@ -310,6 +324,10 @@ const pickScene = (k: SceneKey) => {
   revRate.value = 'all';
   afterPlatApplied.value = null;
   afterTypeSel.value = null;
+  afterSess.value = '全部';
+  afterTagged.value = '全部';
+  chatSess.value = '全部';
+  chatTagged.value = '全部';
   focusAfterNo.value = null;
   goodsPlat.value = 'all';
   /* 列表命中类型点入：切场景后仍默认选中该类型（该场景存在此类命中且用户未手动改过时），其余情况回到全部 */
@@ -337,6 +355,14 @@ const goodsSearchOpen = ref(false);
 const goodsSearchRef = ref<HTMLInputElement | null>(null);
 const openGoodsSearch = () => { goodsSearchOpen.value = true; nextTick(() => goodsSearchRef.value?.focus()); };
 const onGoodsSearchBlur = () => { if (!goodsQ.value.trim()) goodsSearchOpen.value = false; };
+/* 三场景行级「商品信息」入口：切关联商品场景并带入该编码归属店铺商品的商品ID（搜索展开即收敛到该商品，可快捷清除） */
+const openGoodsWithCode = (code: string) => {
+  scene.value = 'goods';
+  goodsPlat.value = 'all';
+  goodsQ.value = seriesGoodsOf([code])[0]?.id ?? code;
+  goodsSearchOpen.value = true;
+  nextTick(() => goodsSearchRef.value?.focus());
+};
 const goodsPlatTabs = computed(() => {
   const counts = new Map<string, number>();
   goodsList.value.forEach((g) => {
@@ -589,6 +615,10 @@ const gotoScene = (dim: OvDim, type: string | null, plat: string | null, sub: st
   revRate.value = 'all';
   afterPlatApplied.value = plat;
   afterTypeSel.value = null;
+  afterSess.value = '全部';
+  afterTagged.value = '全部';
+  chatSess.value = '全部';
+  chatTagged.value = '全部';
 };
 /* 评价平台行：按已选大类口径统计各平台条数（不随小类快选变化） */
 const typeReviews = computed(() => reviews.value.filter((r) => !activeType.value || r.ptype === activeType.value));
@@ -840,6 +870,11 @@ const noneText = computed(() => (selCode.value
           <div class="n" :title="product ? product.name : series.name">{{ product ? product.name : series.name }}</div>
           <div class="m">{{ product ? `商品ID：${product.goodId} · 上架时间：${product.listedAt} · 上架天数：${listedDays}` : `${series.codes.length} 个商品编码 · ${series.platforms.length} 个平台` }}</div>
         </div>
+        <!-- 商品维度头部：商品对比入口（评分双卡左侧，用户红框位）；点击打开上架图 vs 样品间实拍对比弹窗 -->
+        <button v-if="product" type="button" class="qc-hero-compare" title="商品上架图与样品间实拍对比，校验图片/描述差异" @click="cmpOpen = true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M12 3v18" /><path d="M7 9l-2 2 2 2" /><path d="M17 9l2 2-2 2" /></svg>
+          商品对比
+        </button>
         <!-- 商品维度头部右侧：体验分/内部商品分双等宽灰卡（标上值下，同核心指标卡语言），体验分取平台档位色、内部取稽查档位色 -->
         <div v-if="product && product.score != null" class="qc-hero-score">
           <div class="sc-card">
@@ -1118,7 +1153,7 @@ const noneText = computed(() => (selCode.value
                   </button>
                 </div>
                 <div class="qc-d-scene-main">
-                  <div v-if="(platTabs.length && !product) || scene === 'review'" class="qc-d-platrow" style="margin: 0 0 24px">
+                  <div v-if="(platTabs.length && !product) || scene === 'review' || scene === 'chat'" class="qc-d-platrow" style="margin: 0 0 24px">
                     <div v-if="platTabs.length && !product" class="qc-range-toggle qc-code-tabs qc-d-plat-tabs">
                       <button type="button" :class="curPlatTab === 'all' ? 'active' : ''" @click="setPlatTab('all')">
                         <span class="t">全部</span><span class="n">{{ curPlatTotal }}</span>
@@ -1135,6 +1170,11 @@ const noneText = computed(() => (selCode.value
                     </div>
                     <!-- 星级筛选下拉：系列/商品两维度评价场景均置于工具行右端 -->
                     <BubbleSelect v-if="scene === 'review'" class-name="qc-rev-rate-sel" :value="revRate" :options="REV_RATE_OPTIONS" @change="onRevRate" />
+                    <!-- 会话数据场景行级条件（平台行右端）：有没有会话 / 是否有客服标签，即时生效 -->
+                    <div v-if="scene === 'chat'" class="qc-d-rowq">
+                      <span class="qc-d-seg-q"><i>有没有会话</i><BubbleSelect :value="chatSess" :options="SESS_OPTS" @change="(v: string) => (chatSess = v)" /></span>
+                      <span class="qc-d-seg-q"><i>是否有客服标签</i><BubbleSelect :value="chatTagged" :options="TAG_OPTS" @change="(v: string) => (chatTagged = v)" /></span>
+                    </div>
                   </div>
                   <template v-if="scene === 'after'">
                     <div class="qc-d-segrow">
@@ -1149,6 +1189,11 @@ const noneText = computed(() => (selCode.value
                           :class="{ active: afterTypeSel === p.key }"
                           @click="pickAfterType(p.key)"
                         >{{ p.key }}<i>{{ p.count }}</i></button>
+                      </div>
+                      <!-- 行级查询条件（售后类型行右端）：有没有会话 / 是否有客服标签，即时生效 -->
+                      <div class="qc-d-seg-qrow">
+                        <span class="qc-d-seg-q"><i>有没有会话</i><BubbleSelect :value="afterSess" :options="SESS_OPTS" @change="(v: string) => (afterSess = v)" /></span>
+                        <span class="qc-d-seg-q"><i>是否有客服标签</i><BubbleSelect :value="afterTagged" :options="TAG_OPTS" @change="(v: string) => (afterTagged = v)" /></span>
                       </div>
                     </div>
                   </template>
@@ -1175,6 +1220,7 @@ const noneText = computed(() => (selCode.value
                         :show-sub="online"
                         :sub-filter="activeSub"
                         :on-after="openAfterFromSession"
+                        :on-goods="product ? undefined : () => openGoodsWithCode(s.code)"
                         :hide-shop="!!product"
                         :cs-tag-map="csTagMap"
                       />
@@ -1216,6 +1262,9 @@ const noneText = computed(() => (selCode.value
                     :custom="rangeCustom"
                     :on-update-hits="props.onUpdateHits"
                     :focus-no="focusAfterNo"
+                    :sess="afterSess"
+                    :tagged="afterTagged"
+                    :on-goods="product ? undefined : openGoodsWithCode"
                     show-psub
                   />
                   <template v-else>
@@ -1230,7 +1279,7 @@ const noneText = computed(() => (selCode.value
                           </div>
                         </template>
                         <template v-else>
-                          <div class="qc-rev-head"><PlatLogo :platform="r.platform" /><span class="shop">{{ SHOP_NAME[r.platform] }}</span><span class="code">{{ r.code }}</span><span class="gid">商品ID {{ r.goodsId }}</span><span class="tm">{{ r.reviewedAt }}</span></div>
+                          <div class="qc-rev-head"><PlatLogo :platform="r.platform" /><span class="shop">{{ SHOP_NAME[r.platform] }}</span><span class="gid">商品ID {{ r.goodsId }}</span><span class="tm">{{ r.reviewedAt }}</span></div>
                           <!-- 命中问题标签：会话数据同款式（灰标签＋tint 芯片）独占次行，未命中走绿芯片 -->
                           <div class="qc-rev-hits"><span class="qc-rev-hits-lb">命中问题：</span><span class="tag" :class="(r.psub || r.ptype) === '未命中' ? 'green' : 'red'">{{ r.psub || r.ptype }}</span></div>
                           <div class="qc-rev-body">{{ r.content }}</div>
@@ -1239,6 +1288,8 @@ const noneText = computed(() => (selCode.value
                             <div v-for="(im, k) in r.images" :key="k" class="qc-rev-thumb"><img :src="im" alt=""></div>
                           </div>
                           <div class="qc-rev-foot"><span class="stars">{{ '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) }}</span></div>
+                          <!-- 行级商品信息入口（图一卡右端）：带入该评价编码归属商品ID 前往关联商品场景 -->
+                          <a class="qc-rev-goods" @click="openGoodsWithCode(r.code)">商品信息</a>
                         </template>
                       </div>
                     </div>
@@ -1446,6 +1497,13 @@ const noneText = computed(() => (selCode.value
         </template>
       </Modal>
     </div>
+    <!-- 商品对比弹窗渲染于抽屉根内（遮罩层级随抽屉） -->
+    <QcGoodsCompareModal
+      v-if="cmpOpen && product"
+      :product="product"
+      :initial-sku="skuTab === 'all' ? (product.skus[0] ?? '') : skuTab"
+      :on-close="() => (cmpOpen = false)"
+    />
   </div>
   <ChatFullModal
     v-if="fullId"

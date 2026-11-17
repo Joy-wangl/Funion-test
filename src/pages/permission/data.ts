@@ -1,6 +1,7 @@
 /* =========================================================
    Funion 权限管理 · 成员管理 Mock 数据（移植自原型 data.js）
    ========================================================= */
+import { reactive } from 'vue';
 
 export interface OrgNode {
   id: string;
@@ -418,3 +419,48 @@ export function membersOfDept(id: string, members: Member[]): Member[] {
   const ids = deptDescendantIds(id);
   return members.filter((m) => m.deptId && ids.has(m.deptId));
 }
+
+/* =========================================================
+   成员权限（permRbac）：统一成员视图＋岗位模型
+   岗位取代旧「角色」概念：添加成员时选择岗位；岗位管理维护岗位权限勾选
+   ========================================================= */
+
+/** 权限菜单勾选键：一级＝名称、二级＝「一级/二级」（避免层级间同名冲突） */
+export const ALL_MENU_KEYS: string[] = PERMISSION_MENU.flatMap((m) =>
+  m.children ? [m.name, ...m.children.map((c) => `${m.name}/${c.name}`)] : [m.name],
+);
+
+export interface Post {
+  id: string;
+  name: string;
+  desc: string;
+  /** 已勾选的权限菜单键（编辑岗位权限维护） */
+  perms: string[];
+}
+
+const permsOf = (keys: string[]) => ALL_MENU_KEYS.filter((k) => keys.includes(k));
+
+export const POSTS: Post[] = reactive([
+  { id: 'pt1', name: '超级管理员', desc: '拥有系统全部菜单与数据权限，可管理成员与岗位权限配置', perms: [...ALL_MENU_KEYS] },
+  { id: 'pt2', name: '运营', desc: '拥有店铺、商品、交易、营销等绝大多数数据操作权限', perms: permsOf(['商品搜索', '链接商品库', '商机中心', '商机中心/全网搜索', '商机中心/内部商机', '商机中心/竞对商机', '商机中心/市场商机', '商机中心/竞价商品', '店铺商品', '店铺商品/视频号', '店铺商品/淘宝', '商品策略']) },
+  { id: 'pt3', name: '客服', desc: '拥有商品、交易中包含售前和售后服务等权限，处理客户咨询与售后', perms: permsOf(['商品搜索', '链接商品库', '店铺商品', '店铺商品/视频号', '店铺商品/淘宝', '任务列表']) },
+  { id: 'pt4', name: '客服主管', desc: '拥有商品、交易、客服管理等部分操作权限，可查看客服质检数据', perms: permsOf(['商品搜索', '店铺商品', '店铺商品/视频号', '店铺商品/淘宝', '任务列表', '成员管理', '成员管理/成员管理']) },
+  { id: 'pt5', name: '美工', desc: '拥有店铺装修、商品装修、设计工作台等部分功能操作权限', perms: permsOf(['模版中心', '模版中心/商品模版', '模版中心/冲量模版']) },
+  { id: 'pt6', name: '财务', desc: '拥有部分交易、营销推广、账务等操作权限', perms: permsOf(['任务列表', '店铺账号']) },
+  { id: 'pt7', name: '组长', desc: '拥有本级及下级部门数据的查看与管理权限，可分派部门内任务', perms: permsOf(['商品搜索', '商机中心', '商机中心/内部商机', '店铺商品', '店铺商品/淘宝', '任务列表']) },
+  { id: 'pt8', name: '只读成员', desc: '仅可查看权限范围内数据，无操作权限', perms: permsOf(['商品搜索', '链接商品库']) },
+]);
+
+export interface RbacDeptMember {
+  id: string;
+  deptId: string;
+  name: string;
+  posts: string[];
+  adder: string;
+  at: string;
+}
+
+/** 成员列表默认空：不再同步钉钉组织，成员仅在部门内「添加成员」产生 */
+export const rbacDeptMembers: RbacDeptMember[] = reactive([]);
+let rbacMemberSeq = 0;
+export const nextRbacMemberId = () => `rm${++rbacMemberSeq}`;

@@ -19,7 +19,7 @@ import {
 } from './qcCenterData';
 import { CHAT_SESSIONS, SHOP_NAME, sessionsOf, type ChatHit, type ChatSession, type Platform, type PlatformStat } from './data';
 import { codesMatchTagFilter } from '../quality2/qc2Data';
-import { onlineSeries, onlineSeriesOfCode, onlineSessionsOf, onlineOwnerOf, onlineChatBrief, onlineReviewBrief, patchOnlineSession, seriesProblemCodes, seriesOptOf, seriesOptEverOf, shopOptOf, codeCsHits, afterJumpSeed, reviewJumpSeed, shopGoodsJumpSeed, type AfterJump, type ShopGood, type OnlineShop } from './qcOnlineData';
+import { onlineSeries, onlineSeriesOfCode, onlineSessionsOf, onlineOwnerOf, onlineChatBrief, onlineReviewBrief, patchOnlineSession, seriesProblemCodes, seriesOptOf, seriesOptEverOf, shopOptOf, codeCsHits, isHitCanceled, afterJumpSeed, reviewJumpSeed, shopGoodsJumpSeed, type AfterJump, type ShopGood, type OnlineShop } from './qcOnlineData';
 import { QC_TODOS, todoFromDraft } from './qcTodoData';
 import { qcGet } from './qcApi';
 import QcDashboard from './QcDashboard.vue';
@@ -38,12 +38,13 @@ import QcHitManage from './QcHitManage.vue';
 import QcPerm from './QcPerm.vue';
 import QcPermDept from './QcPermDept.vue';
 import QcPermRole from './QcPermRole.vue';
-import QcAuditWeight from './QcAuditWeight.vue';
-import QcAuditExempt from './QcAuditExempt.vue';
+import QcAuditConfig from './QcAuditConfig.vue';
+import QcMetricCfg from './QcMetricCfg.vue';
 import QcReviewList from './QcReviewList.vue';
 import QcViolation from './QcViolation.vue';
 import QcTodoList from './QcTodoList.vue';
 import QcOptTaskList from './QcOptTaskList.vue';
+import QcCsMonitor from './QcCsMonitor.vue';
 import QcTodoCreateDrawer, { type TodoCreatePayload } from './QcTodoCreateDrawer.vue';
 import QcTodoDetailDrawer from './QcTodoDetailDrawer.vue';
 import './style.css';
@@ -53,7 +54,7 @@ import '../quality2/qc2.css';
 /* React 版 App.tsx 静态引入 OpsCenter 使 sg-* 筛选样式全局生效，此处对齐 */
 import '../ops-center/OpsCenter.css';
 
-type View = 'dashboard' | 'series' | 'cfg' | 'after' | 'hit' | 'pdef' | 'shop' | 'violation' | 'perm' | 'appeal' | 'audit' | 'todo' | 'opt';
+type View = 'dashboard' | 'series' | 'cfg' | 'after' | 'hit' | 'pdef' | 'shop' | 'violation' | 'perm' | 'appeal' | 'audit' | 'mcfg' | 'todo' | 'opt' | 'csmon';
 /** 壳级模式：原功能（问题类型驱动）/ 商品标签（数据概览的标签模块切换，左侧菜单不变） */
 type Mode = 'legacy' | 'tags';
 
@@ -85,6 +86,7 @@ const NAV_ICONS: Record<string, string> = {
   violation: '<path d="M12 3l8 3v6c0 4.6-3.2 8-8 9.5C7.2 20 4 16.6 4 12V6z"/><path d="M12 8v4.5"/><circle cx="12" cy="16" r=".6" fill="currentColor" stroke="none"/>',
   perm: '<path d="M12 3l7 3v6c0 4.4-2.9 7.5-7 9-4.1-1.5-7-4.6-7-9V6Z"/><path d="m9.3 11.8 2 2 3.4-3.6"/>',
   audit: '<path d="M12 3v18"/><path d="M4 7h16"/><path d="M6 7l-2.6 5.6a3.2 3.2 0 0 0 6.4 0L7.2 7"/><path d="M18 7l-2.6 5.6a3.2 3.2 0 0 0 6.4 0L19.2 7"/>',
+  csmon: '<path d="M4 13a8 8 0 0 1 16 0"/><rect x="2.5" y="13" width="4" height="6" rx="1.5"/><rect x="17.5" y="13" width="4" height="6" rx="1.5"/><path d="M19.5 19v.5a2 2 0 0 1-2 2H14"/>',
 };
 const NAV_ICON_SVG = (k: string) =>
   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAV_ICONS[k] ?? ''}</svg>`;
@@ -92,8 +94,6 @@ const NAV_ICON_SVG = (k: string) =>
 const permOpen = ref(true);
 type PermView = 'member' | 'dept' | 'role';
 const permView = ref<PermView>('member');
-type AuditView = 'weight' | 'exempt';
-const auditView = ref<AuditView>('weight');
 /* 店铺监控父级分组：店铺列表 / 店铺商品 / 售后数据 / 评价数据 子路由（数据概览页已按用户指令删除） */
 const shopOpen = ref(true);
 type ShopView = 'list' | 'goods';
@@ -102,6 +102,10 @@ const shopView = ref<ShopView>('list');
 const vioOpen = ref(true);
 type VioView = 'board' | 'list';
 const vioView = ref<VioView>('board');
+/* 客服监控二级路由：接待看板 / 接待明细 */
+type CsView = 'board' | 'list';
+const csView = ref<CsView>('board');
+const csOpen = ref(false);
 /* 任务中心父级分组：待办事项（原待办任务）/ 优化任务 子路由 */
 const taskOpen = ref(true);
 /* 店铺列表操作列「店铺商品」：带入「店铺 + 平台」查询条件跳店铺商品（种子由 QcShopGoods 消费后清空） */
@@ -111,9 +115,15 @@ const jumpAfterList = () => { afterJumpSeed.value = {}; shopOpen.value = true; v
 const jumpGoodsList = () => { shopOpen.value = true; view.value = 'shop'; shopView.value = 'goods'; };
 const jumpReviewList = () => { reviewJumpSeed.value = true; shopOpen.value = true; view.value = 'appeal'; };
 const jumpOptList = () => { taskOpen.value = true; view.value = 'opt'; };
-/* 监控列表操作列「关联ID」：带入系列下商品编码跳店铺监控·店铺商品并按编码查询（种子由 QcShopGoods 消费后清空） */
+/* 监控列表操作列「关联ID」单编码口径：带入商品编码跳店铺监控·店铺商品并按编码查询（种子由 QcShopGoods 消费后清空） */
 const pickSeriesGoods = (codes: string[]) => {
   shopGoodsJumpSeed.value = { q: codes.join(' ') };
+  view.value = 'shop';
+  shopView.value = 'goods';
+};
+/* 监控列表「关联ID」系列级口径（系列行操作列 / 矩阵全部 tab）：代入店铺商品「系列编码」查询条件并立即查询 */
+const pickSeriesGoodsBySeries = (name: string) => {
+  shopGoodsJumpSeed.value = { series: name };
   view.value = 'shop';
   shopView.value = 'goods';
 };
@@ -360,6 +370,9 @@ const sortVal = (s: QcCenterSeries): number => {
     case 'refundRate': return s.refundRate;
     case 'afterSales': return s.afterSales;
     case 'chatRiskHits': return s.chatRiskHits;
+    /* 命中问题类型数量：与行内芯片同聚合（剔除已取消命中编码、仅计 count>0），问题来源＝客服打标时即客服打标数量 */
+    case 'hitCount': return s.codes.filter((c) => !isHitCanceled(c.code))
+      .reduce((n, c) => n + c.problemHits.reduce((m, h) => m + (h.count > 0 ? h.count : 0), 0), 0);
     default: return s.orders;
   }
 };
@@ -495,6 +508,31 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
           @click="view = 'appeal'"
         ><span class="qc-nav-text">评价数据</span></div>
       </div>
+      <!-- 客服监控：一级分组，下挂接待看板/接待明细两个二级路由 -->
+      <div
+        v-if="online"
+        class="qc-nav qc-nav-parent"
+        :class="{ child: view === 'csmon' }"
+        @click="csOpen = !csOpen; view = 'csmon'; csView = 'board'"
+      >
+        <span class="qc-nav-ico" v-html="NAV_ICON_SVG('csmon')" />
+        <span class="qc-nav-text">客服监控</span>
+        <span class="qc-nav-arrow" :class="{ open: csOpen }">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+        </span>
+      </div>
+      <div v-if="online && csOpen" class="qc-subnav-wrap">
+        <div
+          class="qc-nav qc-subnav"
+          :class="view === 'csmon' && csView === 'board' ? 'active' : ''"
+          @click="view = 'csmon'; csView = 'board'"
+        ><span class="qc-nav-text">接待看板</span></div>
+        <div
+          class="qc-nav qc-subnav"
+          :class="view === 'csmon' && csView === 'list' ? 'active' : ''"
+          @click="view = 'csmon'; csView = 'list'"
+        ><span class="qc-nav-text">接待明细</span></div>
+      </div>
       <div
         v-if="online"
         class="qc-nav qc-nav-parent"
@@ -546,7 +584,7 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
       <div
         v-if="online"
         class="qc-nav qc-nav-parent"
-        :class="{ child: view === 'hit' || view === 'pdef' }"
+        :class="{ child: view === 'hit' || view === 'pdef' || view === 'mcfg' }"
         @click="confOpen = !confOpen; view = 'hit'"
       >
         <span class="qc-nav-ico" v-html="NAV_ICON_SVG('pdef')" />
@@ -568,14 +606,14 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
         ><span class="qc-nav-text">问题商品定义</span></div>
         <div
           class="qc-nav qc-subnav"
-          :class="view === 'audit' && auditView === 'weight' ? 'active' : ''"
-          @click="view = 'audit'; auditView = 'weight'"
-        ><span class="qc-nav-text">权重配置</span></div>
+          :class="view === 'audit' ? 'active' : ''"
+          @click="view = 'audit'"
+        ><span class="qc-nav-text">权重与豁免</span></div>
         <div
           class="qc-nav qc-subnav"
-          :class="view === 'audit' && auditView === 'exempt' ? 'active' : ''"
-          @click="view = 'audit'; auditView = 'exempt'"
-        ><span class="qc-nav-text">豁免机制</span></div>
+          :class="view === 'mcfg' ? 'active' : ''"
+          @click="view = 'mcfg'"
+        ><span class="qc-nav-text">指标配置</span></div>
       </div>
       <template v-if="online">
         <div
@@ -683,6 +721,7 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
           types: QC_PROBLEM_TYPES.filter((x) => PROBLEM_DEPT[x] === d),
         })"
         :on-codes="pickSeriesGoods"
+        :on-series-jump="pickSeriesGoodsBySeries"
         :on-opt="online ? (s: QcCenterSeries) => (optSeries = s) : undefined"
         :on-view-opt="online ? (s: QcCenterSeries) => (optTodoId = seriesOptOf(s)?.task.todoId ?? null) : undefined"
       />
@@ -691,6 +730,8 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
       />
       <!-- 评价列表：看板（指标/问题类型占比/星级分布）＋扁平评价明细列表两级结构 -->
       <QcReviewList v-else-if="view === 'appeal'" />
+      <!-- 客服指标监控：看板（4 指标卡+公司/片区/客服级联筛选+接待/打标双趋势）＋客服接待明细二级列表 -->
+      <QcCsMonitor v-else-if="view === 'csmon'" :sub="csView" :on-nav="(s: CsView) => (csView = s)" :on-pick-after="pickAfterJump" />
       <!-- 违规监控：看板（违规总览/类型占比/处置分布/趋势+TOP）＋违规记录列表两级结构（单实例保留筛选态） -->
       <QcViolation v-else-if="view === 'violation'" :sub="vioView" @nav="(v: VioView) => (vioView = v)" />
       <QcTodoList v-else-if="view === 'todo'" @jump-goods="onTodoJumpGoods" />
@@ -711,8 +752,8 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
       <QcPerm v-else-if="view === 'perm' && permView === 'member'" />
       <QcPermDept v-else-if="view === 'perm' && permView === 'dept'" />
       <QcPermRole v-else-if="view === 'perm' && permView === 'role'" />
-      <QcAuditWeight v-else-if="view === 'audit' && auditView === 'weight'" />
-      <QcAuditExempt v-else-if="view === 'audit' && auditView === 'exempt'" />
+      <QcAuditConfig v-else-if="view === 'audit'" />
+      <QcMetricCfg v-else-if="view === 'mcfg'" />
       <Qc2Config
         v-else
         :on-pick-label="pickTagLabel"
@@ -738,6 +779,7 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
       :platforms="chatCtx.platforms"
       :initial-platform="chatCtx.platform"
       :sessions="chatModalSessions"
+      :online="online"
       :on-update-hits="updateSessionHits"
       :on-close="() => (chatCtx = null)"
     />

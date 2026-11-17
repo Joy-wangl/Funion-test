@@ -1,9 +1,14 @@
 <script setup lang="ts">
-/* ---------- 稽查模型配置 · 权重配置：页首平台切换（各平台权重不一致）＋总分三维权重 + 出分门槛 + 维度指标权重/档位线 ---------- */
-import { computed, ref } from 'vue';
-import { AUDIT_PLATS, PLATFORM_PRESETS, dimsOfPlat, platformHintOf, type AuditDim, type AuditGate, type AuditPlat, type AuditWeights } from './qcAuditData';
-import { SHOP_LOGO } from './qcOnlineData';
+/* ---------- 稽查模型配置 · 权重配置段：总分三维（四维）权重 + 出分门槛。
+   维度内指标的权重/满分线/零分线已移入「维度分指标配置」统一表（QcCfgMetricTable），本段不再编辑指标。
+   indicators 仍随存档读写，供店铺/系列/评价评分页 lineOf 回退取数（评分链路迁移为后续轮次）。 ---------- */
+import { computed, ref, watch } from 'vue';
+import { AUDIT_PLATS, PLATFORM_PRESETS, DIM_COLOR, dimsOfPlat, hasRetiredInd, syncIndMeta, type AuditDim, type AuditGate, type AuditPlat, type AuditWeights } from './qcAuditData';
 import { pushToast } from '../../components/toast';
+
+/* 平台维度由合并页（权重与豁免）统一持有，本段只消费当前平台。
+   showGates=false 时隐藏「出分门槛」卡（指标配置页不展示，仅权重与豁免原页保留）。 */
+const props = withDefaults(defineProps<{ plat: AuditPlat; showGates?: boolean }>(), { showGates: true });
 
 const KEY = 'funion:auditWeights';
 /* 旧版门槛为全局字段：读取时回填为三维同值，保持已存配置不丢 */
@@ -19,6 +24,8 @@ const load = (p: AuditPlat): AuditWeights => {
     if (raw) parsed = JSON.parse(raw) as LegacyWeights;
   } catch { /* 损坏回退预设 */ }
   if (!parsed) return structuredClone(presetW);
+  /* 存档含已摘除指标（如咨询订单售后转化·质量）＝口径过期：整份回退预设，避免维度内合计出现缺口 */
+  if (hasRetiredInd(parsed)) return structuredClone(presetW);
   /* 旧存档缺维度（如发货服务分后加）：权重/门槛/指标按预设回填 */
   const dims = { ...presetW.dims, ...parsed.dims } as Record<AuditDim, number>;
   const gates = {} as Record<AuditDim, AuditGate>;
@@ -29,52 +36,47 @@ const load = (p: AuditPlat): AuditWeights => {
     const g: AuditGate = { cycleDays: parsed.cycleDays ?? 30, minOrders: parsed.minOrders ?? 30, minReviews: parsed.minReviews ?? 30, minChats: parsed.minChats ?? 100 };
     for (const d of ALL_DIMS) gates[d] = { ...g };
   }
-  const indicators = [...parsed.indicators];
+  /* 只保留本平台现行指标（他平台专属项如拼多多发货四项不落进本平台），再按预设回补缺失项 */
+  const indicators = parsed.indicators.filter((x) => presetW.indicators.some((k) => k.key === x.key));
   for (const ind of presetW.indicators) {
     if (!indicators.some((x) => x.key === ind.key)) indicators.push(structuredClone(ind));
   }
+  /* 名称/口径/对标文案以代码为准回盖，旧存档不会残留拆分前的售后单率口径 */
+  syncIndMeta(indicators, presetW.indicators);
   return { dims, indicators, gates };
 };
 
-/* 各平台配置独立持有：切换页签即整页换口径，编辑态切换先回滚 */
-const plat = ref<AuditPlat>('淘宝');
+/* 各平台配置独立持有：合并页切换页签即整段换口径 */
 const byPlat = ref<Record<AuditPlat, AuditWeights>>(
   AUDIT_PLATS.reduce((acc, p) => ({ ...acc, [p]: load(p) }), {} as Record<AuditPlat, AuditWeights>),
 );
-const w = computed(() => byPlat.value[plat.value]);
+const w = computed(() => byPlat.value[props.plat]);
 /* 维度集合随平台：拼多多含发货服务分四维，其余三维 */
-const DIMS = computed(() => dimsOfPlat(plat.value));
+const DIMS = computed(() => dimsOfPlat(props.plat));
 const CYCLE_OPTS = [30, 60, 90];
-/* 三维指标权重并列分组：分段胶囊 tab 切换、单组展示（色点沿用体验分三维趋势色） */
-const dimTab = ref<AuditDim>('商品');
-const DIM_COLOR: Record<AuditDim, string> = { 商品: '#00b42a', 物流: '#ff7d00', 发货: '#4f7cff', 服务: '#f53f3f' };
-const indsOf = (d: AuditDim) => w.value.indicators.filter((x) => x.dim === d);
-/* 出分门槛随维度页签切换：当前 tab 即当前维度的门槛配置 */
-const gate = computed(() => w.value.gates[dimTab.value]);
+/* 出分门槛按维度逐行列出：每行即该维度的门槛配置 */
+const gateOf = (d: AuditDim) => w.value.gates[d];
 const dimSum = computed(() => DIMS.value.reduce((a, d) => a + (w.value.dims[d] ?? 0), 0));
-const indSum = (d: AuditDim) => w.value.indicators.filter((x) => x.dim === d).reduce((a, b) => a + b.weight, 0);
 
 const setDim = (d: AuditDim, v: number) => { w.value.dims[d] = Math.max(0, Math.min(100, Math.round(v) || 0)); };
-const setInd = (key: string, patch: Partial<{ weight: number; fullLine: number; zeroLine: number }>) => {
-  const ind = w.value.indicators.find((x) => x.key === key);
-  if (!ind) return;
-  Object.assign(ind, patch);
-};
+const setGate = (d: AuditDim, k: keyof AuditGate, v: number) => { w.value.gates[d][k] = Math.max(0, Math.round(v) || 0); };
+
+/* 保存校验：总分维度权重满分（合计）须为 100%；不满足则红框报错、不落盘 */
+const sumErr = ref(false);
+watch(dimSum, (s) => { if (s === 100) sumErr.value = false; });
 
 const save = () => {
-  if (dimSum.value !== 100) return pushToast(`总分维度权重合计需为 100%（当前 ${dimSum.value}%），请调整后再保存`);
-  for (const d of DIMS.value) {
-    const s = indSum(d);
-    if (s !== 100) return pushToast(`${d}分维度内指标权重合计需为 100%（当前 ${s}%），请调整后再保存`);
-  }
-  localStorage.setItem(keyOf(plat.value), JSON.stringify(w.value));
+  if (dimSum.value !== 100) { sumErr.value = true; return; }
+  sumErr.value = false;
+  localStorage.setItem(keyOf(props.plat), JSON.stringify(w.value));
   editing.value = false;
   snapshot = null;
-  pushToast(`「${plat.value}」权重配置已保存`);
+  pushToast(`「${props.plat}」权重配置已保存`);
 };
 const reset = () => {
-  byPlat.value[plat.value] = structuredClone(PLATFORM_PRESETS[plat.value]);
-  pushToast(`已恢复「${plat.value}」默认权重配置`);
+  byPlat.value[props.plat] = structuredClone(PLATFORM_PRESETS[props.plat]);
+  sumErr.value = false;
+  pushToast(`已恢复「${props.plat}」默认权重配置`);
 };
 
 /* 默认只读态：编辑入口进入编辑，取消回滚快照，保存成功后回到只读 */
@@ -82,40 +84,31 @@ const editing = ref(false);
 let snapshot: AuditWeights | null = null;
 const startEdit = () => { snapshot = JSON.parse(JSON.stringify(w.value)) as AuditWeights; editing.value = true; };
 const cancelEdit = () => {
-  if (snapshot) byPlat.value[plat.value] = snapshot;
+  if (snapshot) byPlat.value[props.plat] = snapshot;
   snapshot = null;
   editing.value = false;
-  closeTip();
+  sumErr.value = false;
 };
-/* 平台切换：编辑中先确认，避免未保存改动被静默丢弃；切换后维度页签回落到该平台首维 */
-const setPlat = (p: AuditPlat) => {
-  if (p === plat.value) return;
-  if (editing.value && !window.confirm(`正在编辑「${plat.value}」权重配置，切换平台将放弃未保存的修改，是否继续？`)) return;
-  if (editing.value) cancelEdit();
-  plat.value = p;
-  dimTab.value = dimsOfPlat(p)[0];
-  closeTip();
-};
+/* 平台切换守卫：合并页切换平台前先询问本段；编辑中且用户取消则阻断切换 */
+const blockPlatChange = () => editing.value && !window.confirm(`正在编辑「${props.plat}」权重配置，切换平台将放弃未保存的修改，是否继续？`);
+/* 平台切换后：回滚未保存快照 */
+watch(() => props.plat, (_, old) => {
+  if (editing.value) {
+    if (snapshot) byPlat.value[old] = snapshot;
+    snapshot = null;
+    editing.value = false;
+  }
+  sumErr.value = false;
+});
+defineExpose({ blockPlatChange });
 
 const dimCn: Record<AuditDim, string> = { 商品: '商品分', 物流: '物流分', 发货: '发货服务分', 服务: '服务分' };
-/* 对标平台指标为注释型口径：不占表格列，指标名后提示 icon 点击弹气泡展示
-   （气泡 Teleport 到 body 固定定位，避免表格圆角 overflow 裁剪） */
-const tipKey = ref<string | null>(null);
-const tipPos = ref<{ top: number; left: number } | null>(null);
-const tipInd = computed(() => w.value.indicators.find((x) => x.key === tipKey.value) ?? null);
-const closeTip = () => { tipKey.value = null; tipPos.value = null; };
-const toggleTip = (e: MouseEvent, key: string) => {
-  if (tipKey.value === key) return closeTip();
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  tipKey.value = key;
-  tipPos.value = { top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - 356)) };
-};
 </script>
 
 <template>
-  <div class="qc-au-wrap qc-au-onewrap">
-    <div class="qc-head qc-au-head">
-      <div class="qc-title">权重配置</div>
+  <div class="qc-au-sec">
+    <div class="qc-au-sec-hd">
+      <span class="qc-au-sec-t">权重配置</span>
       <div class="qc-au-headops">
         <template v-if="editing">
           <button type="button" class="sg-btn sm" @click="reset">恢复默认</button>
@@ -125,25 +118,10 @@ const toggleTip = (e: MouseEvent, key: string) => {
         <button v-else type="button" class="sg-btn primary sm" @click="startEdit">编辑</button>
       </div>
     </div>
-    <!-- 页首平台切换：下划线 tab（同店铺列表页首平台行语言）＋官方图标；各平台权重独立配置、切换即生效 -->
-    <div class="qc-au-platbar">
-      <div class="tc-typerow">
-        <button
-          v-for="p in AUDIT_PLATS"
-          :key="p"
-          type="button"
-          class="tc-typeitem"
-          :class="plat === p ? 'active' : ''"
-          @click="setPlat(p)"
-        >
-          <img class="plat-logo" :src="SHOP_LOGO[p]" :alt="p">{{ p }}
-        </button>
-      </div>
-    </div>
-    <!-- 编辑态横幅：明示当前处于编辑中，动作统一收在页头右侧 -->
+    <!-- 编辑态横幅：明示当前处于编辑中，动作统一收在段头右侧 -->
     <div v-if="editing" class="qc-au-banner qc-au-editbar">
       <span class="qc-au-banner-ico">!</span>
-      <span>正在编辑「{{ plat }}」权重配置：修改仅在当前平台生效，保存后生效；取消或切换平台将放弃未保存的修改。</span>
+      <span>正在编辑「{{ plat }}」总分权重与出分门槛：修改仅在当前平台生效，保存后生效；取消或切换平台将放弃未保存的修改。各维度内指标的权重与档位线在下方「维度分指标配置」中维护。</span>
     </div>
     <!-- 总分权重 -->
     <div class="qc-au-card">
@@ -155,7 +133,7 @@ const toggleTip = (e: MouseEvent, key: string) => {
         <div v-for="d in DIMS" :key="d" class="qc-au-dim">
           <div class="qc-au-dim-name">{{ dimCn[d] }}</div>
           <div v-if="editing" class="qc-au-dim-ctrl">
-            <input class="qc-au-num" type="number" min="0" max="100" :value="w.dims[d]" @input="setDim(d, Number(($event.target as HTMLInputElement).value))">
+            <input class="qc-au-num" :class="{ err: sumErr }" type="number" min="0" max="100" :value="w.dims[d]" @input="setDim(d, Number(($event.target as HTMLInputElement).value))">
             <span class="qc-au-unit">%</span>
           </div>
           <div v-else class="qc-au-dim-ctrl">
@@ -164,88 +142,40 @@ const toggleTip = (e: MouseEvent, key: string) => {
           <div class="qc-au-dim-bar"><i :style="{ width: `${w.dims[d] ?? 0}%` }" /></div>
         </div>
       </div>
+      <!-- 保存校验失败：红框报错（合计须为 100%） -->
+      <div v-if="sumErr" class="qc-au-sumerr">总分维度权重合计需为 100%（当前 {{ dimSum }}%），请调整后再保存</div>
     </div>
 
-    <!-- 维度指标权重与档位线：三维并列分组以 tab 切换，单组展示 -->
-    <div class="qc-au-card">
-      <div class="qc-au-card-hd qc-au-dimtabs">
-        <div class="qc-mode-tabs qc-au-dim-tabs">
-          <button v-for="d in DIMS" :key="d" type="button" :class="dimTab === d ? 'active' : ''" @click="dimTab = d; closeTip()">
-            <i :style="{ background: DIM_COLOR[d] }"></i>{{ dimCn[d] }}<em class="n">{{ indsOf(d).length }}</em>
-          </button>
-        </div>
-        <span class="qc-au-sum" :class="indSum(dimTab) !== 100 ? 'bad' : ''">维度内合计 {{ indSum(dimTab) }}%</span>
+    <!-- 出分门槛：按维度逐行列出（仅权重与豁免原页展示；指标配置页 showGates=false 隐藏） -->
+    <div v-if="showGates" class="qc-au-card">
+      <div class="qc-au-card-hd">
+        <span class="qc-au-card-t">出分门槛</span>
       </div>
-      <!-- 出分门槛归属显性化：表头带首段标当前维度名，切换页签门槛与表格同换、归属一眼可见 -->
-      <div class="qc-au-gate qc-au-gate-in">
+      <div v-for="d in DIMS" :key="d" class="qc-au-gate-in">
         <div class="qc-au-gate-row">
-          <span class="qc-au-gate-t"><i :style="{ background: DIM_COLOR[dimTab] }"></i>{{ dimCn[dimTab] }} · 出分门槛</span>
-          <label class="qc-au-lab">考核周期</label>
-          <div v-if="editing" class="qc-au-pills">
-            <button v-for="c in CYCLE_OPTS" :key="c" type="button" class="qc-au-pill" :class="gate.cycleDays === c ? 'on' : ''" @click="gate.cycleDays = c">近{{ c }}天</button>
-          </div>
-          <span v-else class="qc-au-gval">近{{ gate.cycleDays }}天</span>
-          <label class="qc-au-lab">周期最小订单数</label>
-          <input v-if="editing" class="qc-au-num" type="number" min="1" :value="gate.minOrders" @input="gate.minOrders = Math.max(1, Math.round(Number(($event.target as HTMLInputElement).value) || 1))">
-          <span v-else class="qc-au-gval">{{ gate.minOrders }} 笔</span>
-          <label class="qc-au-lab">评价样本门槛</label>
-          <input v-if="editing" class="qc-au-num" type="number" min="1" :value="gate.minReviews" @input="gate.minReviews = Math.max(1, Math.round(Number(($event.target as HTMLInputElement).value) || 1))">
-          <span v-else class="qc-au-gval">{{ gate.minReviews }} 条</span>
-          <label class="qc-au-lab">会话样本门槛</label>
-          <input v-if="editing" class="qc-au-num" type="number" min="1" :value="gate.minChats" @input="gate.minChats = Math.max(1, Math.round(Number(($event.target as HTMLInputElement).value) || 1))">
-          <span v-else class="qc-au-gval">{{ gate.minChats }} 轮</span>
+          <span class="qc-au-gate-t"><i :style="{ background: DIM_COLOR[d] }"></i>{{ dimCn[d] }}</span>
+          <span class="qc-au-lab">考核周期</span>
+          <span v-if="editing" class="qc-au-pills">
+            <button v-for="c in CYCLE_OPTS" :key="c" type="button" class="qc-au-pill" :class="gateOf(d).cycleDays === c ? 'on' : ''" @click="setGate(d, 'cycleDays', c)">{{ c }}天</button>
+          </span>
+          <span v-else class="qc-au-gval">{{ gateOf(d).cycleDays }}天</span>
+          <span class="qc-au-lab">最小订单数</span>
+          <input v-if="editing" class="qc-au-num" type="number" min="0" :value="gateOf(d).minOrders" @input="setGate(d, 'minOrders', Number(($event.target as HTMLInputElement).value))">
+          <span v-else class="qc-au-gval">{{ gateOf(d).minOrders }}</span>
+          <span class="qc-au-lab">评价样本数</span>
+          <input v-if="editing" class="qc-au-num" type="number" min="0" :value="gateOf(d).minReviews" @input="setGate(d, 'minReviews', Number(($event.target as HTMLInputElement).value))">
+          <span v-else class="qc-au-gval">{{ gateOf(d).minReviews }}</span>
+          <span class="qc-au-lab">会话样本数</span>
+          <input v-if="editing" class="qc-au-num" type="number" min="0" :value="gateOf(d).minChats" @input="setGate(d, 'minChats', Number(($event.target as HTMLInputElement).value))">
+          <span v-else class="qc-au-gval">{{ gateOf(d).minChats }}</span>
         </div>
       </div>
-      <table class="qc-au-tbl qc-au-wtbl">
-        <thead>
-          <tr>
-            <th>指标</th>
-            <th>数据来源</th>
-            <th>权重(%)</th>
-            <th>满分线</th>
-            <th>零分线</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="ind in indsOf(dimTab)" :key="ind.key">
-            <td>
-              <span class="qc-au-ind-name">
-                {{ ind.name }}
-                <button
-                  type="button"
-                  class="qc-au-info"
-                  :class="{ on: tipKey === ind.key }"
-                  title="对标平台指标"
-                  @click.stop="toggleTip($event, ind.key)"
-                >
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.2" /><path d="M8 7.4v3.2M8 5.2v.2" /></svg>
-                </button>
-              </span>
-            </td>
-            <td><span class="qc-au-src">{{ ind.src }}</span></td>
-            <td>
-              <input v-if="editing" class="qc-au-num sm" type="number" min="0" max="100" :value="ind.weight" @input="setInd(ind.key, { weight: Math.max(0, Math.min(100, Math.round(Number(($event.target as HTMLInputElement).value) || 0))) })">
-              <span v-else class="qc-au-mono">{{ ind.weight }}</span>
-            </td>
-            <td>
-              <input v-if="editing" class="qc-au-num sm" type="number" min="0" step="0.1" :value="ind.fullLine" @input="setInd(ind.key, { fullLine: Number(($event.target as HTMLInputElement).value) || 0 })">
-              <span v-else class="qc-au-mono">{{ ind.fullLine }}</span>
-            </td>
-            <td>
-              <input v-if="editing" class="qc-au-num sm" type="number" min="0" step="0.1" :value="ind.zeroLine" @input="setInd(ind.key, { zeroLine: Number(($event.target as HTMLInputElement).value) || 0 })">
-              <span v-else class="qc-au-mono">{{ ind.zeroLine }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
     </div>
-
-    <div v-if="tipKey" class="qc-au-info-mask" @click="closeTip"></div>
-    <Teleport to="body">
-      <span v-if="tipInd && tipPos" class="qc-au-info-pop" :style="{ top: `${tipPos.top}px`, left: `${tipPos.left}px` }" @click.stop>
-        <span class="qc-au-info-pop-t">对标平台指标</span>
-        {{ platformHintOf(tipInd, plat) }}
-      </span>
-    </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* 保存校验失败：权重输入红框＋红底报错条（合计须为 100%） */
+.qc-au-dim-ctrl .qc-au-num.err { border-color: var(--color-danger); background: #fff5f5; }
+.qc-au-sumerr { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--color-danger); border-radius: 8px; background: #fff5f5; color: var(--color-danger); font-size: var(--fs-aux); line-height: 20px; }
+</style>

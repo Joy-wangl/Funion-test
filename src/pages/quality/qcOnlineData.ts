@@ -5,6 +5,7 @@
    - 看板为固定口径（不随时间范围变化）；监控列表首页与线上截图一致，其余页确定性生成
    ========================================================= */
 import { ref, shallowRef } from 'vue';
+import { RC_AGENTS } from '../reception/data';
 import { DATE_AXIS, PROBLEM_DEPT, QC_PLATFORMS, QC_PROBLEM_TYPES, type DateRange, type QcCenterCode, type QcCenterSeries, type QcPlatformStat, type RangeKey } from './qcCenterData';
 import { type ChatHit, type ChatMessage, type ChatSession, type Platform } from './data';
 
@@ -16,14 +17,13 @@ export const ONLINE_OV = { codes: 21584, junk: 5388, orders: 30825366, chatHits:
 
 /** 问题类型占比固定口径（合计 27,953 = 聊天问题命中次数） */
 export const ONLINE_TYPE_COUNTS: Record<string, number> = {
-  质量问题: 6073,
+  商品质量问题: 6073,
   '描述/宣传不符': 3474,
   包装破损: 1298,
-  少发: 3257,
-  物流问题: 5520,
-  服务类问题: 5768,
-  '价格/活动类问题': 810,
-  错发: 1753,
+  仓库发货问题: 5010,
+  物流配送问题: 5520,
+  服务体验问题: 5768,
+  '价格/活动问题': 810,
 };
 
 /** 问题涉及部门占比固定口径 */
@@ -36,15 +36,15 @@ export const ONLINE_DEPT_COUNTS: Record<string, number> = {
   客服: 5756,
 };
 
-/* 部门维度下问题类型分布固定口径（数据总览「部门」下拉筛选用）：每部门内八类型权重，
+/* 部门维度下问题类型分布固定口径（数据总览「部门」下拉筛选用）：每部门内七类型权重（顺序同 ONLINE_TYPE_COUNTS），
    取值合计恒等于该部门总量（ONLINE_DEPT_COUNTS），末位类型吸收取整差 */
 const DEPT_TYPE_W: Record<string, number[]> = {
-  品质: [0.62, 0.1, 0.1, 0.02, 0.02, 0.06, 0.02, 0.06],
-  运营: [0.12, 0.44, 0.04, 0.02, 0.06, 0.22, 0.08, 0.02],
-  仓库: [0.1, 0.02, 0.06, 0.44, 0.02, 0.04, 0.02, 0.3],
-  快递: [0.04, 0.02, 0.42, 0.02, 0.44, 0.04, 0.01, 0.01],
-  '快递/品质': [0.34, 0.02, 0.52, 0.02, 0.06, 0.02, 0.01, 0.01],
-  客服: [0.1, 0.06, 0.02, 0.04, 0.06, 0.62, 0.06, 0.04],
+  品质: [0.62, 0.1, 0.1, 0.08, 0.02, 0.06, 0.02],
+  运营: [0.12, 0.44, 0.04, 0.04, 0.06, 0.22, 0.08],
+  仓库: [0.1, 0.02, 0.06, 0.74, 0.02, 0.04, 0.02],
+  快递: [0.04, 0.02, 0.42, 0.03, 0.44, 0.04, 0.01],
+  '快递/品质': [0.34, 0.02, 0.52, 0.03, 0.06, 0.02, 0.01],
+  客服: [0.1, 0.06, 0.02, 0.08, 0.06, 0.62, 0.06],
 };
 export const ONLINE_DEPT_TYPE_COUNTS: Record<string, Record<string, number>> = (() => {
   const types = Object.keys(ONLINE_TYPE_COUNTS);
@@ -155,6 +155,13 @@ const mulberry32 = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
+/* 无问题命中系列的问题类型兜底权重：八大类按系列编号错位取 1~4 的确定权重，
+   避免兜底单吊第一个大类导致全池问题类型分布塌成一类（会话/售后单/评价三处同源） */
+const fallbackTypeWeights = (s: QcCenterSeries): { type: string; count: number }[] => {
+  const n = Number(s.seriesCode.slice(3));
+  return QC_PROBLEM_TYPES.map((t, k) => ({ type: t, count: 1 + ((n + k) % 4) }));
+};
+
 const NAME_POOL = [
   '收纳箱', '卫衣', '保温杯', '台灯', '浴巾', '整理盒', '帆布鞋', '羽绒服', '餐具套装', '墙贴',
   '窗帘', '地毯', '双肩包', '雨伞', '烧水壶', '垃圾桶', '晾衣架', '化妆镜', '鞋架', '抱枕',
@@ -196,32 +203,32 @@ const PAGE1: { name: string; orders: number; refundRate: number; afterSales: num
   {
     name: '无痕粘钩', orders: 210242, refundRate: 0.029, afterSales: 6065, chatRiskHits: 93,
     platforms: ['天猫', '拼多多', '抖音', '京东', '淘宝', '快手'],
-    hits: [['质量问题', 14], ['服务类问题', 27], ['描述/宣传不符', 6], ['物流问题', 32], ['包装破损', 5], ['少发', 11], ['价格/活动类问题', 3], ['错发', 2]],
+    hits: [['商品质量问题', 14], ['服务体验问题', 27], ['描述/宣传不符', 6], ['物流配送问题', 32], ['包装破损', 5], ['仓库发货问题', 13], ['价格/活动问题', 3]],
   },
   {
     name: '儿童图画本', orders: 199008, refundRate: 0.021, afterSales: 4105, chatRiskHits: 95,
     platforms: ['天猫', '拼多多', '抖音', '京东', '淘宝', '快手'],
-    hits: [['错发', 6], ['物流问题', 24], ['价格/活动类问题', 6], ['描述/宣传不符', 22], ['包装破损', 2], ['少发', 12], ['质量问题', 9], ['服务类问题', 4]],
+    hits: [['仓库发货问题', 18], ['物流配送问题', 24], ['价格/活动问题', 6], ['描述/宣传不符', 22], ['包装破损', 2], ['商品质量问题', 9], ['服务体验问题', 4]],
   },
   {
     name: '强力大挂钩', orders: 160069, refundRate: 0.024, afterSales: 3871, chatRiskHits: 194,
     platforms: ['天猫', '拼多多', '抖音', '京东', '淘宝', '快手'],
-    hits: [['少发', 34], ['描述/宣传不符', 28], ['包装破损', 9], ['价格/活动类问题', 10], ['错发', 11], ['物流问题', 52], ['质量问题', 7], ['服务类问题', 5]],
+    hits: [['仓库发货问题', 45], ['描述/宣传不符', 28], ['包装破损', 9], ['价格/活动问题', 10], ['物流配送问题', 52], ['商品质量问题', 7], ['服务体验问题', 5]],
   },
   {
     name: '赠品套装', orders: 126925, refundRate: 0.033, afterSales: 4183, chatRiskHits: 3,
     platforms: ['天猫', '拼多多', '抖音', '京东', '淘宝', '快手'],
-    hits: [['少发', 3], ['包装破损', 1]],
+    hits: [['仓库发货问题', 3], ['包装破损', 1]],
   },
   {
     name: '卷装姓名贴', orders: 116074, refundRate: 0.023, afterSales: 2687, chatRiskHits: 15,
     platforms: ['天猫', '拼多多', '抖音', '京东', '淘宝', '快手'],
-    hits: [['服务类问题', 7], ['包装破损', 1], ['质量问题', 1], ['描述/宣传不符', 1], ['物流问题', 7]],
+    hits: [['服务体验问题', 7], ['包装破损', 1], ['商品质量问题', 1], ['描述/宣传不符', 1], ['物流配送问题', 7]],
   },
   {
     name: '水龙头过滤棉', orders: 105520, refundRate: 0.028, afterSales: 2944, chatRiskHits: 66,
     platforms: ['天猫', '拼多多', '抖音', '淘宝', '快手'],
-    hits: [['少发', 9], ['价格/活动类问题', 2], ['描述/宣传不符', 5], ['包装破损', 1], ['服务类问题', 6], ['物流问题', 30], ['质量问题', 4]],
+    hits: [['仓库发货问题', 9], ['价格/活动问题', 2], ['描述/宣传不符', 5], ['包装破损', 1], ['服务体验问题', 6], ['物流配送问题', 30], ['商品质量问题', 4]],
   },
 ];
 
@@ -411,14 +418,13 @@ export const onlineTopCodes = (n: number, key: 'refundRate' | 'chatRate') => {
 /* ---------- 线上聊天会话：按系列惰性生成，会话命中总数 = 系列聊天风险（与列表口径一致） ---------- */
 
 const CHAT_PHRASES: Record<string, string[]> = {
-  质量问题: ['用两次就坏了，质量太差', '做工粗糙还有瑕疵', '材质和手感都不对劲'],
+  商品质量问题: ['用两次就坏了，质量太差', '做工粗糙还有瑕疵', '材质和手感都不对劲'],
   '描述/宣传不符': ['实物和页面描述完全不一样', '宣传的功能根本没有', '尺寸和详情页标注差太多'],
   包装破损: ['收到时外箱都压烂了', '包装破了里面商品也脏了', '缓冲填充都没有直接裸发'],
-  少发: ['少发了一件要求补发', '数量不对套餐里缺了一样', '核对后发现漏发了配件'],
-  物流问题: ['物流一周不更新', '包裹显示签收但没收到', '发货太慢催了三次才发'],
-  服务类问题: ['客服一直不回复', '售后推诿没人处理', '态度敷衍问题没解决'],
-  '价格/活动类问题': ['活动价比平时还贵', '优惠券用不了要求退差价', '保价期内降价不退差'],
-  错发: ['颜色和下单的完全不一样', '发错型号要求换货', '收到别人的退货件'],
+  仓库发货问题: ['少发了一件要求补发', '数量不对套餐里缺了一样', '核对后发现漏发了配件', '颜色和下单的完全不一样', '发错型号要求换货'],
+  物流配送问题: ['物流一周不更新', '包裹显示签收但没收到', '发货太慢催了三次才发'],
+  服务体验问题: ['客服一直不回复', '售后推诿没人处理', '态度敷衍问题没解决'],
+  '价格/活动问题': ['活动价比平时还贵', '优惠券用不了要求退差价', '保价期内降价不退差'],
 };
 const CHAT_REPLIES = [
   '抱歉给您带来困扰，这边马上为您登记处理。',
@@ -432,6 +438,19 @@ const sessionCache = new Map<string, ChatSession[]>();
 export const subsOfType = (t: string): string[] => onlineHitCats().find((c) => c.name === t)?.subs.filter((x) => !x.fixed).map((x) => x.name) ?? [];
 
 const BUYER_TAILS = ['，要求处理！', '，麻烦尽快核实。', '，这个问题一直没解决。', '，再不处理就投诉了。'];
+/* 聊天图片＝买家在 AI 索要照片后发送的商品照：张数/取图由会话开始时间确定性派生（0-3 张，0=无图），
+   patchOnlineSession 重建消息时 seed 不同也不漂移 */
+const CHAT_IMGS = ['/products/main.png', '/products/serum.png', '/products/hairpin.png'];
+const imgHash = (s: string) => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+  return h;
+};
+const imgMsgsOf = (startedAt: string, at: (add: number) => string): ChatMessage[] => {
+  const ih = imgHash(startedAt);
+  const n = ih % 4;
+  return Array.from({ length: n }, (_, k) => ({ role: 'buyer' as const, time: at(4 + k), text: '', img: CHAT_IMGS[(ih + k) % CHAT_IMGS.length] }));
+};
 /** 会话消息由命中逐条生成：每个命中必有一条含其短语的买家消息作为证据，杜绝「有命中无证据」 */
 const buildSessionMessages = (hits: ChatHit[], startedAt: string, seed: number): ChatMessage[] => {
   const [day, hm] = startedAt.split(' ');
@@ -444,6 +463,7 @@ const buildSessionMessages = (hits: ChatHit[], startedAt: string, seed: number):
     return [
       { role: 'buyer', time: at(0), text: '商品问题要求处理！' },
       { role: 'ai', time: at(4), text: '抱歉给您带来困扰，请问方便提供一下订单号与商品照片吗？' },
+      ...imgMsgsOf(startedAt, at),
     ];
   }
   const msgs: ChatMessage[] = hits.map((h, k) => ({
@@ -452,6 +472,7 @@ const buildSessionMessages = (hits: ChatHit[], startedAt: string, seed: number):
     text: `${h.phrase}${BUYER_TAILS[k % BUYER_TAILS.length]}`,
   }));
   msgs.splice(1, 0, { role: 'ai', time: at(3), text: '抱歉给您带来困扰，请问方便提供一下订单号与商品照片吗？' });
+  msgs.splice(2, 0, ...imgMsgsOf(startedAt, at));
   msgs.push({ role: 'support', time: at(hits.length * 5 + 2), text: CHAT_REPLIES[seed % CHAT_REPLIES.length] });
   return msgs;
 };
@@ -463,7 +484,7 @@ export const onlineSessionsOf = (s: QcCenterSeries): ChatSession[] => {
   const out: ChatSession[] = [];
   if (s.chatRiskHits > 0 && s.codes.length && s.platforms.length) {
     const rnd = mulberry32(Number(s.seriesCode.slice(3)) * 7919 + 17);
-    const weights = s.problemHits.length ? s.problemHits : [{ type: QC_PROBLEM_TYPES[0], count: 1 }];
+    const weights = s.problemHits.length ? s.problemHits : fallbackTypeWeights(s);
     const wSum = weights.reduce((sum, w) => sum + w.count, 0);
     const bag: string[] = [];
     let left = s.chatRiskHits;
@@ -612,19 +633,29 @@ export interface OnlineAfterOrder {
   psub?: string;
   /** 客服处理打标（取值＝问题小类词表；仅有关联会话的售后单才有） */
   csTag?: string;
+  /** 接待客服（仅有关联会话的售后单才有；静默无会话单为空） */
+  agent?: string;
   /** 售后起因会话（存在时会话卡右侧展示关联售后） */
   sessionId?: string;
   /** 静默售后：发起售后前未先咨询（无关联会话，或会话进入时间晚于售后发起时间） */
   silent: boolean;
 }
 export const AFTER_TYPES = ['退货退款/退款', '换货', '补发'];
+/** 售后原因分析数据来源：客服打标签（仅关联会话的售后单有）／AI 分析的售后原因（逐单命中问题类型）；
+    全部＝逐单去重（有客服标签取标签，否则取 AI 分析结果），故「全部」单量合计恒等于售后单量 */
+export type AfterSrc = '全部' | '客服标签' | '售后原因分析';
+export const AFTER_SRC_OPTS: AfterSrc[] = ['全部', '客服标签', '售后原因分析'];
+/** 标准售后原因词表（平台固定原因）；其余自定义长文本原因在概览聚合时归入「其它」 */
+export const AFTER_REASON_STD = ['质量问题', '商品与描述不符', '尺码不合适', '材质与描述不符', '不想要了/七天无理由', '颜色与描述不符', '配件缺失', '少件漏发', '外包装破损补发'];
 export const AFTER_STATUSES: AfterOrderStatus[] = ['已处理', '已拒绝', '待处理'];
 /** 售后单平台轮转序（对齐线上：拼多多起、天猫收尾） */
 export const AFTER_PLATFORMS: Platform[] = ['拼多多', '抖音', '京东', '淘宝', '快手', '天猫'];
+/** 接待客服词表（有关联会话的售后单轮转取值，供列表「接待客服」搜索；与客服监控/聚合接待同一客服名单） */
+export const AFTER_AGENTS = RC_AGENTS.map((a) => a.name);
 /** 售后类型组合口径（数据概览「换货/补发」卡与列表筛选同源） */
 export const AFTER_TYPE_EXCH_RESHIP = '换货/补发';
 /** 数据概览售后数据卡跳转售后列表的预选筛选；消费后即清空，避免侧栏直达误带筛选 */
-export interface AfterJump { type?: string; status?: string }
+export interface AfterJump { type?: string; status?: string; kw?: string; ptype?: string; sub?: string; agent?: string; sess?: string; silent?: string; tagged?: string; platform?: string; src?: AfterSrc }
 export const afterJumpSeed = shallowRef<AfterJump | null>(null);
 /** 店铺列表看板·评价数据卡跳转评价列表：消费后直入二级列表并清空 */
 export const reviewJumpSeed = shallowRef<boolean>(false);
@@ -660,7 +691,7 @@ const genAfterOrders = (series: QcCenterSeries): OnlineAfterOrder[] => {
   const codes = series.codes.map((c) => c.code);
   const num = series.seriesCode.slice(3);
   /* 问题类型按系列占比拆包洗乱，逐单挂载（售后单场景占比口径） */
-  const weights = series.problemHits.length ? series.problemHits : [{ type: QC_PROBLEM_TYPES[0], count: 1 }];
+  const weights = series.problemHits.length ? series.problemHits : fallbackTypeWeights(series);
   const wSum = weights.reduce((sum, w) => sum + w.count, 0);
   const pbag: string[] = [];
   let pleft = total;
@@ -698,17 +729,24 @@ const genAfterOrders = (series: QcCenterSeries): OnlineAfterOrder[] => {
   }
   /* 售后起因会话：约四成会话由售后发起（同平台同订单），会话卡据此展示关联售后 */
   const sessions = onlineSessionsOf(series);
+  /* 客服名单按系列错开起点：会话下标只取部分位次，不错开会导致名单后段客服永远没有售后单 */
+  const agOff = Number(num) % AFTER_AGENTS.length;
   sessions.forEach((sess, i) => {
     if (i % 5 > 1) return;
     const o = list.find((x) => !x.sessionId && x.platform === sess.platform);
     if (!o) return;
     o.sessionId = sess.id;
     o.orderNo = sess.orderId;
-    /* 静默口径：会话进入时间晚于售后发起时间＝发起售后前未先咨询 */
-    o.silent = sess.startedAt > o.appliedAt;
-    /* 客服打标仅有关联会话的售后单才有（取同大类小类词表、与命中小类错位一轮） */
-    const ss = subsOfType(o.ptype);
-    if (ss.length) o.csTag = ss[(i + 1) % ss.length];
+    /* 接待客服＝关联会话的接诊客服（无会话静默单无接待客服） */
+    o.agent = AFTER_AGENTS[(agOff + i) % AFTER_AGENTS.length];
+    /* 静默口径：静默售后＝无关联会话（无会话即无客服标签、无聊天记录）；有关联会话恒为非静默 */
+    o.silent = false;
+    /* 客服打标仅有关联会话的售后单才有，且约六成会话完成打标（未打标＝有会话无标签，与客服监控看板同口径闭环）；
+       标签取具体小类（各大类兜底「其它」小类名重名，回查大类会串类，故排除） */
+    if ((i + agOff) % 10 < 6) {
+      const ss = subsOfType(o.ptype).filter((x) => x !== '其它');
+      if (ss.length) o.csTag = ss[(i + 1) % ss.length];
+    }
   });
   return list;
 };
@@ -735,9 +773,15 @@ export interface AfterOrderQuery {
   sess: string;
   /** 是否静默售后：全部/静默售后/非静默售后（同概览静默卡口径） */
   silent: string;
+  /** 接待客服关键词（模糊匹配接待客服姓名；空串＝不限） */
+  agent: string;
+  /** 是否有客服打标：全部/已打标/未打标（按客服标签 csTag 有无） */
+  tagged: string;
   /** 问题大类（未选小类时按大类口径过滤） */
   ptype: string | null;
   sub: string | null;
+  /** 售后原因分析数据来源：决定 ptype/sub 按客服打标小类还是 AI 分析问题类型比对 */
+  src: AfterSrc;
   /** 责任部门：'全部部门' 或部门名（按问题小类责任部门是否包含过滤，共担小类多部门均命中） */
   dept: string;
   from: string;
@@ -753,7 +797,7 @@ export interface AfterOv {
   sess: number;
   /** 风险会话单量（关联会话中命中问题者，同数据概览问题会话口径：会话索引 i%3<=1） */
   riskSess: number;
-  /** 静默售后单量（发起售后前未先咨询：无关联会话，或会话进入时间晚于售后发起时间）；非静默 = total - silent */
+  /** 静默售后单量（静默＝无关联会话：无会话即无客服标签、无聊天记录）；非静默 = total - silent = 有会话单量 */
   silent: number;
   /** 平台分布（AFTER_PLATFORMS 序） */
   plats: AfterOvEntry[];
@@ -763,8 +807,14 @@ export interface AfterOv {
   psubs: AfterOvEntry[];
   /** 问题大类分布（ONLINE_TYPE_COUNTS 序） */
   pcats: AfterOvEntry[];
+  /** 售后原因分析模块分数据来源的问题大类分布（key＝数据来源，序同 pcats） */
+  pcatsBy: Record<AfterSrc, AfterOvEntry[]>;
+  /** 售后原因分析模块分数据来源的问题小类分布（key＝数据来源，按单量降序） */
+  psubsBy: Record<AfterSrc, AfterOvEntry[]>;
   /** 组别 / 运维分布（按单量降序） */
   groups: AfterOvEntry[];
+  /** 售后原因分布（按单量降序） */
+  reasons: AfterOvEntry[];
   /** 申请时间趋势（按日升序） */
   days: AfterOvEntry[];
   /** 售后时间趋势分平台（key=平台名，值按日升序），供趋势平台维度切换 */
@@ -773,6 +823,8 @@ export interface AfterOv {
   tdays: Record<string, AfterOvEntry[]>;
   /** 售后时间趋势分问题类型（key=问题大类名，值按日升序），供趋势问题类型维度切换 */
   qdays: Record<string, AfterOvEntry[]>;
+  /** 售后时间趋势分售后原因（key=标准原因/其它，值按日升序），供趋势按原因维度切换 */
+  rdays: Record<string, AfterOvEntry[]>;
 }
 export interface AfterScan {
   total: number;
@@ -791,8 +843,25 @@ const matchAfter = (o: OnlineAfterOrder, f: AfterOrderQuery, seriesCode: string,
   if (f.sess === '无会话' && o.sessionId) return false;
   if (f.silent === '静默售后' && !o.silent) return false;
   if (f.silent === '非静默售后' && o.silent) return false;
-  if (f.sub) { if (o.psub !== f.sub) return false; }
-  else if (f.ptype && o.ptype !== f.ptype) return false;
+  if (f.agent) {
+    const k = f.agent.trim();
+    if (k && !(o.agent ?? '').includes(k)) return false;
+  }
+  if (f.tagged === '已打标' && !o.csTag) return false;
+  /* 未打标＝有会话但客服未打标；无会话单不参与打标口径 */
+  if (f.tagged === '未打标' && (!o.sessionId || o.csTag)) return false;
+  /* 问题类型口径随数据来源切换：客服标签＝按客服打标小类比对（无标签的单直接落选）；
+     售后原因分析＝按 AI 分析命中的问题类型；全部＝有标签取标签、否则取 AI 结果（逐单只计一次）。
+     责任部门占比不随来源切换，仍按 AI 分析命中的小类归集 */
+  const cs = f.src === '售后原因分析' ? null : o.csTag ?? null;
+  if (f.src === '客服标签' && !cs) return false;
+  if (cs) {
+    if (f.sub) { if (cs !== f.sub) return false; }
+    else if (f.ptype && catOfSub(cs) !== f.ptype) return false;
+  } else {
+    if (f.sub) { if (o.psub !== f.sub) return false; }
+    else if (f.ptype && o.ptype !== f.ptype) return false;
+  }
   if (f.dept && f.dept !== '全部部门' && !hitSubDepts(o.psub ?? '').includes(f.dept)) return false;
   if (f.kw) {
     const k = f.kw.trim().toLowerCase();
@@ -811,12 +880,18 @@ export const scanAfterOrders = (f: AfterOrderQuery): AfterScan => {
   const types = new Map<string, number>();
   const psubs = new Map<string, number>();
   const pcats = new Map<string, number>();
+  /* 售后原因分析模块分数据来源计数（全部去重 / 客服标签 / AI 分析），单趟扫描同时累计三份 */
+  const srcMaps = (): Record<AfterSrc, Map<string, number>> => ({ 全部: new Map(), 客服标签: new Map(), 售后原因分析: new Map() });
+  const srcCats = srcMaps();
+  const srcSubs = srcMaps();
   const groups = new Map<string, number>();
+  const reasons = new Map<string, number>();
   const days = new Map<string, number>();
   /* 分维度按日序列（平台/售后类型/问题类型），趋势切换共用单趟累计 */
   const pdays = new Map<string, Map<string, number>>();
   const tdays = new Map<string, Map<string, number>>();
   const qdays = new Map<string, Map<string, number>>();
+  const rdays = new Map<string, Map<string, number>>();
   const bumpDay = (m: Map<string, Map<string, number>>, k: string, day: string) => {
     let dm = m.get(k);
     if (!dm) { dm = new Map<string, number>(); m.set(k, dm); }
@@ -848,12 +923,25 @@ export const scanAfterOrders = (f: AfterOrderQuery): AfterScan => {
       bump(types, o.type);
       bump(psubs, o.psub || o.ptype);
       bump(pcats, o.ptype);
+      /* 全部＝有客服标签取标签、否则取 AI 结果（逐单只计一次，合计恒等于命中单量） */
+      const cs = o.csTag ?? null;
+      bump(srcSubs.全部, cs ?? (o.psub || o.ptype));
+      bump(srcCats.全部, cs ? catOfSub(cs) || o.ptype : o.ptype);
+      bump(srcSubs.售后原因分析, o.psub || o.ptype);
+      bump(srcCats.售后原因分析, o.ptype);
+      if (cs) {
+        bump(srcSubs.客服标签, cs);
+        bump(srcCats.客服标签, catOfSub(cs) || o.ptype);
+      }
       bump(groups, gLabel);
+      const rKey = AFTER_REASON_STD.includes(o.reason) ? o.reason : '其它';
+      bump(reasons, rKey);
       const day = o.appliedAt.slice(0, 10);
       bump(days, day);
       bumpDay(pdays, o.platform, day);
       bumpDay(tdays, o.type, day);
       bumpDay(qdays, o.ptype, day);
+      bumpDay(rdays, rKey, day);
     }
     if (c) { total += c; cum.push({ code: s.seriesCode, count: c }); }
   }
@@ -870,6 +958,10 @@ export const scanAfterOrders = (f: AfterOrderQuery): AfterScan => {
   const daysBy = (m: Map<string, Map<string, number>>): Record<string, AfterOvEntry[]> => Object.fromEntries(
     [...m.entries()].map(([k, dm]) => [k, [...dm.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => (a.label < b.label ? -1 : 1))]),
   );
+  /* 分数据来源出参：大类沿用数据总览序，小类按单量降序 */
+  const srcOut = (m: Record<AfterSrc, Map<string, number>>, byCat: boolean): Record<AfterSrc, AfterOvEntry[]> => Object.fromEntries(
+    AFTER_SRC_OPTS.map((k) => [k, byCat ? desc(m[k]).sort((a, b) => catIdx(a.label) - catIdx(b.label)) : desc(m[k])]),
+  ) as Record<AfterSrc, AfterOvEntry[]>;
   return {
     total,
     cum,
@@ -881,11 +973,15 @@ export const scanAfterOrders = (f: AfterOrderQuery): AfterScan => {
       types: ordered(types, AFTER_TYPES),
       psubs: desc(psubs),
       pcats: desc(pcats).sort((a, b) => catIdx(a.label) - catIdx(b.label)),
+      pcatsBy: srcOut(srcCats, true),
+      psubsBy: srcOut(srcSubs, false),
       groups: desc(groups),
+      reasons: desc(reasons),
       days: daysList,
       pdays: daysBy(pdays),
       tdays: daysBy(tdays),
       qdays: daysBy(qdays),
+      rdays: daysBy(rdays),
     },
   };
 };
@@ -971,14 +1067,13 @@ export interface OnlineReview {
 }
 
 const REVIEW_PHRASES: Record<string, string[]> = {
-  质量问题: ['用了不到一周就开胶断裂', '做工粗糙边缘全是毛刺', '材质异味重不敢用'],
+  商品质量问题: ['用了不到一周就开胶断裂', '做工粗糙边缘全是毛刺', '材质异味重不敢用'],
   '描述/宣传不符': ['实物颜色和图片差很多', '标注的尺寸和实际量出来不符', '宣传的功能一个都没有'],
   包装破损: ['外箱压扁角上全磕坏了', '拆开包装里面商品裂了', '没有任何缓冲填充裸装发货'],
-  少发: ['套餐里少了一件配件', '数量核对不上少发一份', '漏发赠品联系补发'],
-  物流问题: ['物流信息五天不更新', '显示签收但根本没收到', '发货拖了四天才揽收'],
-  服务类问题: ['客服已读不回问题没人管', '售后推诿让找平台', '处理态度敷衍拖了一周'],
-  '价格/活动类问题': ['活动价比日常还贵', '优惠券下单用不了', '保价期内降价不给退差'],
-  错发: ['收到的颜色和下单不一样', '发错型号完全用不了', '收到的是别人退回来的旧件'],
+  仓库发货问题: ['套餐里少了一件配件', '数量核对不上少发一份', '漏发赠品联系补发', '收到的颜色和下单不一样', '发错型号完全用不了'],
+  物流配送问题: ['物流信息五天不更新', '显示签收但根本没收到', '发货拖了四天才揽收'],
+  服务体验问题: ['客服已读不回问题没人管', '售后推诿让找平台', '处理态度敷衍拖了一周'],
+  '价格/活动问题': ['活动价比日常还贵', '优惠券下单用不了', '保价期内降价不给退差'],
 };
 
 /** 非差评（未命中任何问题类型）的类型名：评价场景大类列置于「全部」之后 */
@@ -1001,7 +1096,7 @@ export const onlineReviewsOf = (s: QcCenterSeries): OnlineReview[] => {
   if (s.orders > 0 && s.codes.length && s.platforms.length) {
     const rnd = mulberry32(Number(s.seriesCode.slice(3)) * 6151 + 53);
     const total = Math.max(4, Math.min(30, Math.round(s.orders * 0.00012)));
-    const weights = s.problemHits.length ? s.problemHits : [{ type: QC_PROBLEM_TYPES[0], count: 1 }];
+    const weights = s.problemHits.length ? s.problemHits : fallbackTypeWeights(s);
     const wSum = weights.reduce((sum, w) => sum + w.count, 0);
     const bag: string[] = [];
     let left = total;
@@ -1180,7 +1275,7 @@ export const seriesProblemCodes = (s: QcCenterSeries, platform?: Platform) => s.
 
 /* ---------- 问题来源（问题小类的标记来源）：客服打标＝会话挂链售后单的客服处理打标；系统稽查＝系统命中 ---------- */
 const subCatCache = new Map<string, string>();
-const catOfSub = (sub: string): string => {
+export const catOfSub = (sub: string): string => {
   const hit = subCatCache.get(sub);
   if (hit !== undefined) return hit;
   const cat = onlineHitCats().find((c) => c.subs.some((x) => x.name === sub));
@@ -1248,83 +1343,167 @@ const buildProblemCodes = (): OnlineProblemCode[] => {
   return problemCache;
 };
 
-/* ---------- 命中问题管理：12 大类 / 31 小类（二级清单同步自《命中问题分类-维护表》） ---------- */
+/* ---------- 命中问题管理：12 大类 / 58 小类（2026-11-16 与《客服打标分类》整合，另每大类附系统兜底「其它」） ---------- */
 
-export interface OnlineHitSub { id: string; name: string; desc: string; keywords: string[]; depts: string[]; on: boolean; adder: string; addedAt: string; hits: number; fixed?: boolean; /** 稽查数据类型（参与命中分析的数据源，未选=不参与；缺省=全部三类） */ auditSources?: string[]; }
+export interface OnlineHitSub { id: string; name: string; desc: string; keywords: string[]; depts: string[]; on: boolean; adder: string; addedAt: string; hits: number; fixed?: boolean; /** 稽查数据类型（参与命中分析的数据源，未选=不参与；缺省=全部三类） */ auditSources?: string[]; /** 推送客服看板（开启=该小类连同大类进入客服工作台接待看板打标源；关闭=不推送） */ pushCs?: boolean; }
 export interface OnlineHitCat { name: string; desc: string; subs: OnlineHitSub[]; }
 
-/* 大类/小类＝各部门应关注问题口径（2026-10-14 按部门×数据来源补全）：小类责任部门见 HIT_SUB_DEPT、参与分析的数据源见 HIT_SUB_AUDIT（聊天记录=客服会话／售后原因=售后单／评价数据=商品评价） */
-export const HIT_CAT_DEF: { name: string; dept: string; subs: string[] }[] = [
-  { name: '少发', dept: '仓库', subs: ['数量不足', '缺件漏发', '赠品漏发'] },
-  { name: '错发', dept: '仓库', subs: ['型号错发', '颜色错发', '版本错发'] },
-  { name: '包装破损', dept: '快递', subs: ['外箱破损', '内物污损', '缓冲缺失', '封箱开裂'] },
-  { name: '质量问题', dept: '品质', subs: ['功能故障', '材质不符', '做工瑕疵', '异味问题', '尺寸偏差', '耐用性差', '安全风险', '配件易损'] },
-  { name: '描述/宣传不符', dept: '运营', subs: ['功能宣传不符', '尺寸标注不符', '材质宣传不符', '赠品宣传不符'] },
-  { name: '物流问题', dept: '快递', subs: ['时效超时', '轨迹不更新', '签收未收到', '派送超时', '运输丢失'] },
-  { name: '价格/活动类问题', dept: '运营', subs: ['活动价争议', '保价退差', '优惠券无法使用', '满减未生效'] },
-  { name: '服务类问题', dept: '客服', subs: ['响应超时', '推诿未处理', '态度敷衍', '承诺未履约'] },
-  { name: '退换货类问题', dept: '客服', subs: ['退货拒收', '换货超时', '退款到账超时'] },
-  { name: '安装/使用指导类问题', dept: '客服', subs: ['安装指导缺失', '使用说明不清'] },
-  { name: '发票类问题', dept: '客服', subs: ['发票开具超时'] },
-  { name: '快递指定/代收类问题', dept: '快递', subs: ['指定快递未履约', '代收点误签', '未经同意放代收'] },
+/* 大类/小类＝各部门应关注问题口径（2026-11-16 与《客服打标分类》整合）：
+   命名规则＝语义一致者以文档命名为准、文档未收录者沿用系统原命名；
+   文档「少发＋错发」并入「仓库发货问题」、「发票开具」并入「服务体验问题」；
+   文档一级「买家个人原因／其他特殊场景」为系统新增大类；包装破损、退换货、安装指导、快递指定/代收为系统自有大类（文档未收录）。
+   每个小类的责任部门 / 关键词 / AI 分析提示语 / 稽查数据类型见 HIT_SUB_CFG（键＝`大类类_小类`） */
+export const HIT_CAT_DEF: { name: string; dept: string; desc: string; subs: string[] }[] = [
+  {
+    name: '买家个人原因', dept: '客服',
+    desc: '买家主观意愿导致的无理由退款，商品与履约均无过错；识别会话与售后原因中买家自述拍错、不喜欢、不想要等表述即判定命中',
+    subs: ['拍错/多拍/不想要了', '尺码/规格拍错', '个人不喜欢/效果不满意'],
+  },
+  {
+    name: '商品质量问题', dept: '品质',
+    desc: '商品出厂本身存在的品质缺陷与安全隐患；结合会话描述、售后原因与差评内容识别质量类表述即判定命中',
+    subs: ['有异味/刺鼻气味', '做工瑕疵（开线/毛边/划痕/变形）', '材质劣质/质感不符', '功能故障/无法正常使用', '渗漏/断裂/出厂破损', '掉色/起球/脱胶/掉渣', '配件松脱/安装不良', '临期/过期/变质', '过敏/皮肤刺激不适', '使用商品导致受伤/存在安全隐患', '尺寸偏差'],
+  },
+  {
+    name: '描述/宣传不符', dept: '运营',
+    desc: '商家宣传、详情标注信息与实物不一致；比对会话与评价中买家指认的页面宣称与实物差异即判定命中',
+    subs: ['与图片/视频展示不符', '功能宣传夸大/与实际不符', '材质/成分标注不符', '尺寸/参数标注错误', '配件/赠品宣传不符', '色差严重'],
+  },
+  {
+    name: '仓库发货问题', dept: '仓库',
+    desc: '仓库拣货、打包环节出错导致的漏发、错发与包装简陋；结合售后原因与会话中买家清点结果判定命中',
+    subs: ['商品主体漏发', '配件/赠品漏发', '商品错发（款式/型号/颜色）', '配件/赠品错发', '收到空包裹', '打包不当/包装简陋'],
+  },
+  {
+    name: '物流配送问题', dept: '快递',
+    desc: '快递运输、派送环节产生的问题；结合物流轨迹、会话催件表述与售后原因判定命中',
+    subs: ['快递丢件/全程未收到', '运输导致商品/包装破损', '物流停滞/长时间不更新', '虚假发货/揽收延迟', '超区/派送失败退回', '快递员服务态度差', '时效超时', '派送超时'],
+  },
+  {
+    name: '服务体验问题', dept: '客服',
+    desc: '客服服务与售后履约类问题；基于聊天记录识别响应时效、沟通态度、承诺兑现与跟进表现判定命中',
+    subs: ['客服回复慢/服务态度差', '承诺未兑现（赠品/优惠/服务）', '售后推诿/问题无跟进', '发票开具问题', '改地址/改发货地未处理'],
+  },
+  {
+    name: '价格/活动问题', dept: '运营',
+    desc: '定价、促销、费用结算相关退款；识别会话与售后原因中的价保、优惠、运费争议表述判定命中',
+    subs: ['买贵补差/价保申请', '活动优惠未生效', '优惠券无法使用', '价格争议', '退运费/运费差价补差'],
+  },
+  {
+    name: '其他特殊场景', dept: '客服',
+    desc: '无法归入以上分类的特殊场景；结合会话上下文与售后单备注人工复核后判定命中',
+    subs: ['客户补款补发', '拒收/无人签收退回'],
+  },
+  {
+    name: '包装破损', dept: '快递',
+    desc: '包装在仓储与运输环节受损；结合买家晒图与售后原因识别破损位置与成因判定命中',
+    subs: ['外箱破损', '内物污损', '缓冲缺失', '封箱开裂'],
+  },
+  {
+    name: '退换货类问题', dept: '客服',
+    desc: '退换货履约时效与拒收争议；结合售后单状态流转与会话催促表述判定命中',
+    subs: ['退货拒收', '换货超时', '退款到账超时'],
+  },
+  {
+    name: '安装/使用指导类问题', dept: '客服',
+    desc: '安装与使用指导缺失导致的使用障碍；识别会话中买家求助安装步骤与使用说明的表述判定命中',
+    subs: ['安装指导缺失', '使用说明不清'],
+  },
+  {
+    name: '快递指定/代收类问题', dept: '快递',
+    desc: '买家指定快递或代收投放环节的履约争议；识别会话中对快递公司与代收投放的投诉判定命中',
+    subs: ['指定快递未履约', '代收点丢失/虚假签收', '未经同意放代收'],
+  },
 ];
 
-const HIT_KW: Record<string, string[]> = {
-  少发类_数量不足: ['数量不够', '数量不足', '不够数', '数量少了', '没发够', '短少', '还差', '不够', '少了一件', '数目不对', '缺数量', '补数量'],
-  少发类_缺件漏发: ['漏发', '少发', '缺件', '少件', '缺货', '只收到', '只有', '实际收到', '没发全', '差一件', '漏了', '缺配件'],
-  少发类_赠品漏发: ['赠品没发', '赠品漏发', '没有赠品', '赠品少了', '说好的赠品', '赠品没收到', '缺赠品'],
-  错发类_版本错发: ['发错版本', '版本不对', '型号版本不符', '旧版', '发的版本', '版本错了', '不是这个版本'],
-  包装破损类_封箱开裂: ['箱子开裂', '封箱开了', '胶带开了', '箱口敞开', '开胶', '封口裂开', '箱子炸开'],
-  质量问题类_安全风险: ['漏电', '扎手', '割伤', '尖锐', '安全隐患', '不安全', '刺手', '带电', '烧焦味'],
-  质量问题类_配件易损: ['配件坏了', '配件易损', '小件容易坏', '配件断了', '配件松动', '配件质量差'],
-  '描述/宣传不符类_赠品宣传不符': ['赠品不一样', '赠品和页面不符', '宣传的赠品', '赠品不对', '页面说送', '赠品与描述不符'],
-  物流问题类_派送超时: ['派送慢', '派送超时', '一直派送中', '快递员没送', '不派送', '派送好几天', '派送异常', '末端派送慢'],
-  物流问题类_运输丢失: ['包裹丢了', '丢件', '快递丢失', '件丢了', '物流说丢了', '没收到包裹', '丢包裹', '运输途中丢失'],
-  '价格/活动类问题类_优惠券无法使用': ['优惠券用不了', '券无法使用', '用不了券', '优惠券失效', '券不让用', '领的券用不到'],
-  '价格/活动类问题类_满减未生效': ['满减没生效', '满减不对', '没减钱', '满减未生效', '凑单没减', '活动价没算上'],
-  服务类问题类_承诺未履约: ['承诺没做到', '说好的补偿', '答应回电', '承诺未兑现', '说话不算', '约定的处理没做'],
-  退换货类问题类_退款到账超时: ['退款没到账', '退款太慢', '钱没退回来', '退款超时', '多久退到账', '退款迟迟不到'],
-  '快递指定/代收类问题类_未经同意放代收': ['没同意放驿站', '擅自放代收', '未经同意放快递柜', '没通知我放代收', '直接放驿站', '没问我就放代收点'],
+/** 小类配置：关键词 / 责任部门（缺省随大类）/ 稽查数据类型（缺省三类全参与）/ AI 分析提示语 */
+interface HitSubCfg { kw: string[]; dept?: string[]; audit?: string[]; desc: string }
+
+const HIT_SUB_CFG: Record<string, HitSubCfg> = {
+  /* 买家个人原因（客服）：买家侧主观原因，无内部过错部门 */
+  '买家个人原因类_拍错/多拍/不想要了': { kw: ['拍错了', '多拍了', '不想要了', '买多了', '下错单', '重复下单', '取消订单', '拍了两件', '不需要了', '手滑拍错'], audit: ['售后原因', '聊天记录'], desc: '买家自述下单失误或主观取消：拍错款式数量、重复下单、临时不需要，商品与履约均无过错' },
+  '买家个人原因类_尺码/规格拍错': { kw: ['尺码拍错', '规格选错', '拍大了一码', '选错颜色', '型号拍错', '拍错规格', '码数选错', '自己选错了'], audit: ['售后原因', '聊天记录'], desc: '买家自述尺码、规格、颜色选错导致退换，页面标注无误' },
+  '买家个人原因类_个人不喜欢/效果不满意': { kw: ['不喜欢', '不合适', '效果不好', '不满意', '风格不搭', '用不惯', '家人不喜欢', '颜色不好看', '和期望不一样'], audit: ['售后原因', '聊天记录', '评价数据'], desc: '买家主观偏好或预期落差：不喜欢、不满意、用不惯，商品本身无质量问题' },
+
+  /* 商品质量问题（品质）：出厂品质缺陷与安全隐患 */
+  '商品质量问题类_有异味/刺鼻气味': { kw: ['有异味', '刺鼻', '味道很大', '甲醛味', '塑料味', '臭味', '气味难闻', '晾了几天还有味', '呛人'], desc: '商品开箱存在刺鼻或难闻气味，疑似材质与工艺残留，需核查检测报告并追责采购' },
+  '商品质量问题类_做工瑕疵（开线/毛边/划痕/变形）': { kw: ['开线', '毛边', '划痕', '变形', '走线歪', '有瑕疵', '做工粗糙', '线头多', '掉漆', '凹凸不平', '缝合不齐'], desc: '外观与工艺缺陷：开线、毛边、划痕、变形、掉漆，不影响使用但影响观感与复购' },
+  '商品质量问题类_材质劣质/质感不符': { kw: ['材质差', '很薄', '廉价感', '手感差', '质感不对', '料子差', '硬邦邦', '劣质', '偷工减料', '不像正品'], desc: '材质档次低于预期：单薄、廉价感、手感差，与页面宣称的材质档次不匹配' },
+  '商品质量问题类_功能故障/无法正常使用': { kw: ['用不了', '不工作', '没反应', '坏了', '开不了机', '功能失效', '按键失灵', '充不进电', '一直报错', '无法启动'], desc: '商品核心功能失效：无法开机启动、按键失灵、功能报错，属出厂功能性缺陷' },
+  '商品质量问题类_渗漏/断裂/出厂破损': { kw: ['渗漏', '漏液', '断裂', '裂了', '碎了', '出厂就破', '有缺口', '断了一截', '漏水', '掉渣'], desc: '商品本体出厂即存在渗漏、断裂、破损，非运输造成（与包装破损、运输破损区分）' },
+  '商品质量问题类_掉色/起球/脱胶/掉渣': { kw: ['掉色', '染色', '起球', '脱胶', '开胶', '掉毛', '掉渣', '褪色', '染到别的衣服', '胶开了'], desc: '使用后材质劣化：掉色、起球、脱胶、掉毛掉渣，反映耐用性与工艺不达标' },
+  '商品质量问题类_配件松脱/安装不良': { kw: ['配件松', '螺丝松', '装不上', '孔位不对', '配件脱落', '卡扣断', '安装不了', '零件松动', '配件质量差'], desc: '配件装配不良：松动、脱落、孔位偏差，导致无法正常安装使用' },
+  '商品质量问题类_临期/过期/变质': { kw: ['临期', '过期', '变质', '保质期', '发霉', '生产日期太早', '快到期了', '有霉点', '发酸'], audit: ['售后原因', '评价数据', '聊天记录'], desc: '食品与化妆品类效期问题：临期、过期、变质发霉，须立即下架批次并追责采购' },
+  '商品质量问题类_过敏/皮肤刺激不适': { kw: ['过敏', '皮肤刺激', '起红疹', '发痒', '刺痛', '用了脸红', '红肿', '起痘', '不适应'], desc: '使用后出现过敏或皮肤刺激反应，涉人身安全，优先处置并留存买家凭证' },
+  '商品质量问题类_使用商品导致受伤/存在安全隐患': { kw: ['受伤', '割伤', '扎手', '漏电', '烫伤', '安全隐患', '带电', '尖锐', '起火', '冒烟', '划破手'], desc: '商品存在安全隐患并已造成伤害：漏电、割伤、烫伤、起火，最高优先级上报并全店排查' },
+  '商品质量问题类_尺寸偏差': { kw: ['尺寸不对', '偏大', '偏小', '量出来不符', '大小不一', '误差大', '比标注小', '尺码偏差', '长短不一致'], desc: '实物尺寸与标注存在明显偏差（非买家拍错），属生产规格控制问题' },
+
+  /* 描述/宣传不符（运营） */
+  '描述/宣传不符类_与图片/视频展示不符': { kw: ['和图片不符', '实物不一样', '视频里不是这样', '图片美化', '款式不对', '和详情页不一样', '图不符', '实物差距大'], desc: '实物与主图、视频、详情页展示存在明显差异，买家指认「和图片不一样」' },
+  '描述/宣传不符类_功能宣传夸大/与实际不符': { kw: ['功能夸大', '宣传的功能没有', '没这个功能', '虚假宣传', '说好可以', '功能不符', '描述的功能用不了', '夸大效果'], desc: '页面宣称的功能实际不具备或效果明显夸大，涉虚假宣传合规风险' },
+  '描述/宣传不符类_材质/成分标注不符': { kw: ['材质不符', '成分不对', '不是纯棉', '标注的材质', '含棉量不足', '成分表不符', '料子不是页面的', '材质造假'], dept: ['运营', '品质'], desc: '实物材质与成分和页面标注不一致，如宣称纯棉实际混纺' },
+  '描述/宣传不符类_尺寸/参数标注错误': { kw: ['尺寸标注错', '参数不对', '标注的重量', '容量不符', '功率不对', '详情页参数错', '规格标错', '净含量不足'], desc: '详情页尺寸、容量、功率等参数标注错误，导致买家收到与预期不符的商品' },
+  '描述/宣传不符类_配件/赠品宣传不符': { kw: ['赠品不一样', '赠品没送', '配件和页面不符', '说好的赠品', '宣传送', '套餐内容不符', '赠品与描述不符', '少送了宣传的'], audit: ['聊天记录', '评价数据', '售后原因'], desc: '页面承诺的赠品或配件未随货发出，或与展示样式不符' },
+  '描述/宣传不符类_色差严重': { kw: ['色差', '颜色差很多', '颜色不对', '偏色', '实物颜色深', '颜色和图片不一样', '发灰', '色号不对'], desc: '实物与页面展示颜色差异明显，超出正常屏幕色差范围' },
+
+  /* 仓库发货问题（仓库）：原「少发」「错发」并入 */
+  '仓库发货问题类_商品主体漏发': { kw: ['漏发', '少发', '没发全', '少了一件', '只收到', '缺件', '数量不足', '没发够', '短少', '差一件'], audit: ['售后原因', '聊天记录'], desc: '订单主件未发齐：少发、漏发、数量不足，买家清点后指认缺件' },
+  '仓库发货问题类_配件/赠品漏发': { kw: ['配件漏发', '赠品没发', '少了配件', '螺丝没发', '说明书没有', '赠品漏了', '零件缺失', '附件没发'], audit: ['售后原因', '聊天记录'], desc: '主件已到但配件、赠品、说明书等附件漏发' },
+  '仓库发货问题类_商品错发（款式/型号/颜色）': { kw: ['发错了', '不是我买的', '款式不对', '型号错发', '颜色发错', '发成别的', '货不对板', '寄错商品', '版本发错'], audit: ['售后原因', '聊天记录'], desc: '拣货错误导致发出其他款式、型号、颜色或版本的商品' },
+  '仓库发货问题类_配件/赠品错发': { kw: ['配件发错', '赠品错了', '发错配件', '配件型号不匹配', '赠品不是这个', '配件对不上'], audit: ['售后原因', '聊天记录'], desc: '主件正确但随货配件或赠品发错，无法配套使用' },
+  '仓库发货问题类_收到空包裹': { kw: ['空包裹', '箱子是空的', '什么都没有', '空盒子', '包裹里没东西', '空包', '只有填充物'], desc: '买家收到空包裹或仅有填充物，属打包与称重环节重大异常，需调监控核查' },
+  '仓库发货问题类_打包不当/包装简陋': { kw: ['包装简陋', '没包装', '裸发', '随便装的', '没有缓冲', '袋子装的', '包装太差', '直接扔箱子里', '没有泡沫'], dept: ['仓库', '品质'], desc: '打包不规范：裸发、无缓冲填充，破损风险高（区别于运输导致的破损）' },
+
+  /* 物流配送问题（快递）：原「物流问题」按文档改名 */
+  '物流配送问题类_快递丢件/全程未收到': { kw: ['丢件', '包裹丢了', '没收到货', '快递丢失', '一直没到', '物流说丢了', '全程没收到', '件丢了'], audit: ['售后原因', '聊天记录'], desc: '包裹在运输途中丢失或买家全程未收到，物流轨迹异常终止' },
+  '物流配送问题类_运输导致商品/包装破损': { kw: ['运输破损', '压坏', '压烂', '磕碰', '外箱破了', '摔坏', '物流弄坏', '包裹变形', '里面碎了'], desc: '运输途中挤压、摔碰导致商品或包装破损（区别于出厂破损与打包不当）' },
+  '物流配送问题类_物流停滞/长时间不更新': { kw: ['物流不更新', '轨迹停了', '好几天没动', '物流卡住', '没有揽收信息', '信息不刷新', '停在转运中心'], audit: ['聊天记录', '售后原因'], desc: '物流轨迹长时间无更新，买家反复催件' },
+  '物流配送问题类_虚假发货/揽收延迟': { kw: ['虚假发货', '没揽收', '只显示已发货', '发货没动静', '迟迟不揽件', '点了发货没交快递', '揽收太慢'], audit: ['聊天记录', '售后原因'], desc: '订单标记发货但快递未实际揽收，属虚假发货或揽收延迟' },
+  '物流配送问题类_超区/派送失败退回': { kw: ['超区', '不派送', '派送失败', '退回去了', '不在配送范围', '让自提', '地址超区', '退回发件地'], audit: ['聊天记录', '售后原因'], desc: '收件地址超出派送范围或派送失败被原路退回' },
+  '物流配送问题类_快递员服务态度差': { kw: ['快递员态度', '派件员凶', '扔门口', '不打电话', '态度恶劣', '快递员骂人', '不送上门', '随意丢件'], audit: ['聊天记录', '评价数据'], desc: '末端快递员服务问题：态度差、不送上门、未联系即投放' },
+  '物流配送问题类_时效超时': { kw: ['太慢了', '几天才到', '超时', '迟迟不发货', '发货慢', '到货太慢', '等了很久', '比预计晚'], desc: '整体履约时效超出承诺或平台规定时长' },
+  '物流配送问题类_派送超时': { kw: ['派送慢', '一直派送中', '派送好几天', '末端派送', '到了网点不送', '派送异常'], audit: ['聊天记录', '售后原因'], desc: '包裹已到末端网点但派送环节耗时过长' },
+
+  /* 服务体验问题（客服）：原「服务类问题」按文档改名，发票类并入 */
+  '服务体验问题类_客服回复慢/服务态度差': { kw: ['没人理', '回复慢', '已读不回', '半天不回', '态度差', '爱答不理', '客服凶', '等很久才回', '不回复'], audit: ['聊天记录', '评价数据'], desc: '客服响应超时或沟通态度差，买家明确表达不满（含原「响应超时」「态度敷衍」口径）' },
+  '服务体验问题类_承诺未兑现（赠品/优惠/服务）': { kw: ['说好的补偿', '承诺没做到', '答应回电', '说给赠品', '承诺未兑现', '说话不算', '约定的没做', '说好退差价'], audit: ['聊天记录'], desc: '客服承诺的补偿、赠品、优惠、回电等未落实' },
+  '服务体验问题类_售后推诿/问题无跟进': { kw: ['推诿', '让我找平台', '踢皮球', '没人处理', '一直拖', '不管了', '换来换去', '没有下文', '反复让等'], audit: ['聊天记录', '售后原因'], desc: '售后处理推诿、无责任人跟进，问题长期悬置' },
+  '服务体验问题类_发票开具问题': { kw: ['发票', '开票', '没给发票', '发票抬头', '电子发票', '发票开具超时', '要发票', '发票信息错误'], audit: ['聊天记录', '售后原因'], desc: '买家索开发票未开、超时或开票信息错误' },
+  '服务体验问题类_改地址/改发货地未处理': { kw: ['改地址', '修改收货地址', '地址写错了改', '改手机号', '换地址', '地址没改成功', '改联系人'], audit: ['聊天记录', '售后原因'], desc: '买家发货前申请修改地址或联系方式未被处理，导致错派' },
+
+  /* 价格/活动问题（运营）：原「价格/活动类问题」按文档改名 */
+  '价格/活动问题类_买贵补差/价保申请': { kw: ['价保', '买贵了', '降价退差', '保价', '刚买就降价', '退差价', '价格保护', '补差'], audit: ['售后原因', '聊天记录'], desc: '买家在价保周期内发现降价，申请补差退款' },
+  '价格/活动问题类_活动优惠未生效': { kw: ['满减没生效', '活动价没算', '优惠没用上', '没减钱', '凑单没减', '活动没享受', '折扣没生效'], audit: ['聊天记录', '售后原因'], desc: '下单时活动优惠（满减、折扣）未按页面承诺生效' },
+  '价格/活动问题类_优惠券无法使用': { kw: ['优惠券用不了', '券失效', '领的券用不到', '券不让用', '优惠券不可用', '券显示不能用'], audit: ['聊天记录', '售后原因'], desc: '优惠券无法核销：不可用、已失效、使用门槛不符' },
+  '价格/活动问题类_价格争议': { kw: ['价格不对', '比别家贵', '标价错误', '活动价比平时贵', '价格争议', '页面价格不一样', '多扣钱'], desc: '买家对成交价格存在争议，如标价错误、活动价高于日常价' },
+  '价格/活动问题类_退运费/运费差价补差': { kw: ['运费', '退运费', '运费差价', '邮费谁出', '运费险', '寄回运费', '补运费', '运费没退'], audit: ['售后原因', '聊天记录'], desc: '退换货运费承担争议或运费差价未补' },
+
+  /* 其他特殊场景（客服）：文档新增大类 */
+  '其他特殊场景类_客户补款补发': { kw: ['补款', '补差价补发', '补发', '再付一点', '补钱发货', '差价补拍'], audit: ['聊天记录', '售后原因'], desc: '买卖双方协商后买家补款、商家补发的特殊处理场景' },
+  '其他特殊场景类_拒收/无人签收退回': { kw: ['拒收', '没人签收', '退回了', '拒绝签收', '无人收货', '不让放门口', '原路退回'], audit: ['售后原因', '聊天记录'], desc: '买家拒收或无人签收导致包裹原路退回' },
+
+  /* 包装破损（系统自有大类，文档未收录） */
+  包装破损类_外箱破损: { kw: ['外箱破', '箱子压烂', '纸箱破了', '外箱凹陷', '箱子开裂', '包装箱坏', '外箱湿透'], dept: ['快递', '快递/品质'], desc: '外箱在运输或搬运中破损、凹陷、开裂，需判定承运与包装责任' },
+  包装破损类_内物污损: { kw: ['里面脏了', '商品有污渍', '内物污损', '脏兮兮', '有水渍', '油渍', '发霉发脏'], dept: ['品质', '仓库'], desc: '包装内部商品受污染：污渍、水渍、油渍，多因包材密封不足' },
+  包装破损类_缓冲缺失: { kw: ['没有缓冲', '没泡沫', '裸装', '填充物没有', '没有气柱', '直接撞坏'], dept: ['品质', '仓库'], desc: '包装内缺少缓冲填充，商品直接碰撞箱壁导致损伤' },
+  包装破损类_封箱开裂: { kw: ['箱子开裂', '封箱开了', '胶带开了', '箱口敞开', '开胶', '封口裂开', '箱子炸开'], dept: ['快递/品质', '仓库'], audit: ['售后原因', '评价数据', '聊天记录'], desc: '封箱胶带开裂、箱口敞开，存在丢件与二次破损风险' },
+
+  /* 退换货类问题（系统自有大类） */
+  退换货类问题类_退货拒收: { kw: ['拒收退货', '退货被拒', '不让退', '退回被拒收', '拒绝我的退货', '退货不给收'], dept: ['仓库', '客服'], desc: '买家寄回的退货被仓库或商家拒收，退款流程受阻' },
+  退换货类问题类_换货超时: { kw: ['换货太慢', '换货没发', '等换货', '换货超时', '换的货还没到', '换货一直拖'], desc: '换货申请通过后长时间未发出或未到，超出承诺时效' },
+  退换货类问题类_退款到账超时: { kw: ['退款没到账', '退款太慢', '钱没退回来', '退款超时', '多久退到账', '退款迟迟不到'], audit: ['售后原因', '聊天记录'], desc: '退款审核通过后到账时长超出平台规定' },
+
+  /* 安装/使用指导类问题（系统自有大类） */
+  '安装/使用指导类问题类_安装指导缺失': { kw: ['怎么安装', '装不上', '没有说明书', '安装教程', '孔位对不上', '不会装', '安装视频'], audit: ['聊天记录'], desc: '商品缺少说明书或安装指导，买家在会话中求助安装步骤' },
+  '安装/使用指导类问题类_使用说明不清': { kw: ['怎么用', '使用说明看不懂', '操作方法', '不会用', '说明书太简单', '用法不明'], dept: ['运营', '客服'], audit: ['聊天记录', '评价数据'], desc: '使用说明表述不清导致买家无法正确操作，易被误判为质量问题' },
+
+  /* 快递指定/代收类问题（系统自有大类，小类名按文档口径统一） */
+  '快递指定/代收类问题类_指定快递未履约': { kw: ['指定快递', '不发顺丰', '要求发圆通', '换了快递', '没用我指定的快递', '指定物流没发'], audit: ['聊天记录', '售后原因'], desc: '买家备注或客服承诺指定快递公司，实际发货未按指定执行' },
+  '快递指定/代收类问题类_代收点丢失/虚假签收': { kw: ['代收点丢', '驿站丢了', '虚假签收', '显示签收没收到', '快递柜里没有', '签收但没拿到', '放代收丢了'], audit: ['售后原因', '聊天记录'], desc: '包裹投放代收点或快递柜后丢失，或轨迹显示签收但买家未收到' },
+  '快递指定/代收类问题类_未经同意放代收': { kw: ['没同意放驿站', '擅自放代收', '未经同意放快递柜', '没通知我放代收', '直接放驿站', '没问我就放代收点'], audit: ['聊天记录', '评价数据'], desc: '快递员未联系买家即投放驿站或代收点，违反派送规范' },
 };
 
 const HIT_ADDERS = ['系统同步', '王五', '李四', '赵六'];
-
-/* 小类责任部门覆盖（可多部门共担）：默认随大类，个别小类按业务归口另配（大类卡标签＝小类责任部门去重汇总）；
-   2026-10-14 补：运输/封箱类破损归口快递/品质共担，与数据层 PROBLEM_DEPT「包装破损→快递/品质」同口径 */
-const HIT_SUB_DEPT: Record<string, string[]> = {
-  包装破损类_内物污损: ['品质', '仓库'],
-  包装破损类_缓冲缺失: ['品质'],
-  包装破损类_外箱破损: ['快递', '快递/品质'],
-  包装破损类_封箱开裂: ['快递/品质'],
-  '描述/宣传不符类_材质宣传不符': ['品质', '运营'],
-  退换货类问题类_退货拒收: ['仓库', '客服'],
-  '安装/使用指导类问题类_使用说明不清': ['运营'],
-  物流问题类_运输丢失: ['快递', '快递/品质'],
-};
-
-/* 小类参与命中分析的数据源（稽查数据类型）：聊天记录=客服会话、售后原因=售后单、评价数据=商品评价；
-   未收录小类缺省=三类全参与。按部门关注点与数据来源可得性配置（服务承诺/发票类仅会话可得，退款/丢件类以售后单为主） */
-const HIT_SUB_AUDIT: Record<string, string[]> = {
-  少发类_赠品漏发: ['售后原因', '聊天记录'],
-  错发类_版本错发: ['售后原因', '聊天记录', '评价数据'],
-  包装破损类_封箱开裂: ['售后原因', '评价数据', '聊天记录'],
-  质量问题类_安全风险: ['评价数据', '售后原因', '聊天记录'],
-  质量问题类_配件易损: ['评价数据', '聊天记录'],
-  '描述/宣传不符类_赠品宣传不符': ['聊天记录', '评价数据'],
-  物流问题类_派送超时: ['聊天记录', '售后原因'],
-  物流问题类_运输丢失: ['售后原因', '聊天记录'],
-  '价格/活动类问题类_优惠券无法使用': ['聊天记录'],
-  '价格/活动类问题类_满减未生效': ['聊天记录', '售后原因'],
-  服务类问题类_响应超时: ['聊天记录', '评价数据'],
-  服务类问题类_推诿未处理: ['聊天记录'],
-  服务类问题类_态度敷衍: ['聊天记录', '评价数据'],
-  服务类问题类_承诺未履约: ['聊天记录'],
-  退换货类问题类_退款到账超时: ['售后原因', '聊天记录'],
-  '安装/使用指导类问题类_安装指导缺失': ['聊天记录'],
-  '安装/使用指导类问题类_使用说明不清': ['聊天记录', '评价数据'],
-  发票类问题类_发票开具超时: ['聊天记录'],
-  '快递指定/代收类问题类_未经同意放代收': ['聊天记录', '评价数据'],
-};
 
 let hitCache: OnlineHitCat[] | null = null;
 
@@ -1341,15 +1520,17 @@ export const onlineHitCats = (): OnlineHitCat[] => {
     const weights = c.subs.map(() => 0.5 + rnd());
     const wSum = weights.reduce((s, x) => s + x, 0);
     const subs: OnlineHitSub[] = c.subs.map((sub, si) => {
-      const key = `${c.name}类_${sub}`;
-      const kws = HIT_KW[key] ?? [sub, `${sub}怎么办`, `遇到${sub}`, sub.slice(0, 2), `${sub}处理`, sub.slice(-2), '要求处理', '投诉' + sub];
+      const cfg = HIT_SUB_CFG[`${c.name}类_${sub}`];
+      const kws = cfg?.kw ?? [sub, `${sub}怎么办`, `遇到${sub}`, sub.slice(0, 2), `${sub}处理`, sub.slice(-2), '要求处理', '投诉' + sub];
       return {
         id: `HS-${ci + 1}-${si + 1}`,
         name: sub,
-        desc: `识别会话中客户描述与图片凭证，匹配「${sub}」特征即判定命中`,
+        desc: cfg?.desc ?? `识别会话中客户描述与图片凭证，匹配「${sub}」特征即判定命中`,
         keywords: kws,
-        depts: [...(HIT_SUB_DEPT[key] ?? [c.dept])],
-        auditSources: HIT_SUB_AUDIT[key] ? [...HIT_SUB_AUDIT[key]] : undefined,
+        depts: [...(cfg?.dept ?? [c.dept])],
+        auditSources: cfg?.audit ? [...cfg.audit] : undefined,
+        /* 全部小类（含系统兜底）默认推送客服看板，工作台打标源与命中问题管理同口径 */
+        pushCs: true,
         on: (ci + si) % 7 !== 1,
         adder: HIT_ADDERS[(ci + si) % HIT_ADDERS.length],
         addedAt: `2026/${String(1 + ((ci + si) % 8)).padStart(2, '0')}/${String(1 + ((ci * 3 + si * 5) % 27)).padStart(2, '0')} ${String(9 + ((ci + si) % 9)).padStart(2, '0')}:${String((si * 17 + ci * 7) % 60).padStart(2, '0')}:00`,
@@ -1368,10 +1549,33 @@ export const onlineHitCats = (): OnlineHitCat[] => {
       addedAt: '2026-01-01 09:00:00',
       hits: otherHits,
       fixed: true,
+      pushCs: true,
     });
-    return { name: c.name, desc: `识别会话中客户描述与图片凭证，匹配「${c.name}」大类下任一子问题特征即判定命中`, subs };
+    return { name: c.name, desc: c.desc, subs };
   });
   return hitCache;
+};
+
+/** 命中问题管理保存回写：把小类（含推送态）镜像进共享种子——客服工作台接待看板打标源只展示已推送小类及其大类；
+    推送开启＝upsert（新增小类插到兜底「其它」之前），关闭＝种子内标记不推送（保留行以便再开启） */
+export const syncHitSubToSeed = (catName: string, sub: OnlineHitSub): void => {
+  const c = onlineHitCats().find((x) => x.name === catName);
+  if (!c) return;
+  const i = c.subs.findIndex((x) => x.id === sub.id);
+  if (sub.pushCs) {
+    if (i >= 0) c.subs[i] = { ...sub };
+    else {
+      const fi = c.subs.findIndex((x) => x.fixed);
+      c.subs.splice(fi < 0 ? c.subs.length : fi, 0, { ...sub });
+    }
+  } else if (i >= 0) {
+    c.subs[i].pushCs = false;
+  }
+};
+
+/** 命中问题管理删除回写：同步从共享种子移除（已推送的小类删除后不再留在客服看板打标源） */
+export const removeHitSubFromSeed = (id: string): void => {
+  for (const c of onlineHitCats()) c.subs = c.subs.filter((x) => x.id !== id);
 };
 
 /** 问题小类 → 责任部门清单（默认随大类、个别覆盖可多部门共担；未收录小类返回空） */
@@ -1808,8 +2012,9 @@ export const shopOpsOf = (shopId: string): ShopOpsTrio => {
   return SHOP_OPS_TRIOS[n % SHOP_OPS_TRIOS.length];
 };
 
-/* ---------- 店铺商品 跳转种子：店铺列表「店铺商品」带入「店铺（+平台）」；监控列表「关联ID」带入商品编码查询；消费后即清空 ---------- */
-export const shopGoodsJumpSeed = shallowRef<{ shopId?: string; q?: string; openDetail?: boolean } | null>(null);
+/* ---------- 店铺商品 跳转种子：店铺列表「店铺商品」带入「店铺（+平台）」；监控列表「关联ID」单编码带入商品编码查询、
+   系列级带入系列编码查询条件；消费后即清空 ---------- */
+export const shopGoodsJumpSeed = shallowRef<{ shopId?: string; q?: string; series?: string; openDetail?: boolean } | null>(null);
 
 /* ---------- 商品编码 → 店铺商品：编码按稳定哈希确定性归属一件店铺商品（演示口径），
    使监控列表「关联ID」跳转后店铺商品搜索按商品编码可查到对应商品 ---------- */
@@ -1833,6 +2038,25 @@ export const seriesGoodsOf = (codes: string[]): ShopGood[] => {
     }
   });
   return out;
+};
+
+/* ---------- 店铺商品 → 归属系列编码：各系列关联商品并集的反查（与「关联ID」跳转、商品编码搜索同源口径），
+   供店铺商品页「系列编码」查询条件按系列收敛商品 ---------- */
+let goodSeriesIndex: Map<string, string[]> | null = null;
+export const seriesNamesOfGood = (goodId: string): string[] => {
+  if (!goodSeriesIndex) {
+    goodSeriesIndex = new Map();
+    for (const s of onlineSeries()) {
+      for (const c of s.codes) {
+        const g = shopGoodOfCode(c.code);
+        if (!g) continue;
+        const arr = goodSeriesIndex.get(g.id);
+        if (arr) { if (!arr.includes(s.name)) arr.push(s.name); }
+        else goodSeriesIndex.set(g.id, [s.name]);
+      }
+    }
+  }
+  return goodSeriesIndex.get(goodId) ?? [];
 };
 
 /* ---------- 平台官方图标：复用 /logos 官方资源；视频号无素材，同运营中心 wxLogo 口径圆角矩形字标 data-uri ---------- */

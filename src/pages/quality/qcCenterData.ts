@@ -19,26 +19,24 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
 
 /** 品控中心问题类型（v3） */
 export const QC_PROBLEM_TYPES = [
-  '少发',
-  '错发',
+  '仓库发货问题',
   '包装破损',
-  '质量问题',
+  '商品质量问题',
   '描述/宣传不符',
-  '物流问题',
-  '价格/活动类问题',
-  '服务类问题',
+  '物流配送问题',
+  '价格/活动问题',
+  '服务体验问题',
 ];
 
 /** 问题类型色板 */
 export const PROBLEM_TYPE_COLOR: Record<string, string> = {
-  少发: '#f53f3f',
-  错发: '#ff7d00',
+  仓库发货问题: '#f53f3f',
   包装破损: '#722ed1',
-  质量问题: '#e6455c',
+  商品质量问题: '#e6455c',
   '描述/宣传不符': '#ff9a2e',
-  物流问题: '#4f7cff',
-  '价格/活动类问题': '#0fc6c2',
-  服务类问题: '#86909c',
+  物流配送问题: '#4f7cff',
+  '价格/活动问题': '#0fc6c2',
+  服务体验问题: '#86909c',
   /* 优化任务·问题点枚举配色 */
   成本高: '#ff7d00',
   品质差: '#e6455c',
@@ -106,8 +104,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '天猫', productIds: ['TM33012'], orders: 450, refundRate: 0.04, afterSales: 5, chatRisks: 1, lastOrderAt: '2026-08-12 20:11' },
       ],
       problemHits: [
-        { type: '少发', count: 3 }, { type: '包装破损', count: 8 }, { type: '质量问题', count: 5 },
-        { type: '描述/宣传不符', count: 4 }, { type: '物流问题', count: 8 }, { type: '服务类问题', count: 2 },
+        { type: '仓库发货问题', count: 3 }, { type: '包装破损', count: 8 }, { type: '商品质量问题', count: 5 },
+        { type: '描述/宣传不符', count: 4 }, { type: '物流配送问题', count: 8 }, { type: '服务体验问题', count: 2 },
       ],
     },
   },
@@ -121,8 +119,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '京东', productIds: ['JD77021'], orders: 320, refundRate: 0.07, afterSales: 4, chatRisks: 1, lastOrderAt: '2026-08-12 09:18' },
       ],
       problemHits: [
-        { type: '少发', count: 4 }, { type: '错发', count: 2 }, { type: '包装破损', count: 3 },
-        { type: '质量问题', count: 8 }, { type: '描述/宣传不符', count: 4 }, { type: '物流问题', count: 3 },
+        { type: '仓库发货问题', count: 6 }, { type: '包装破损', count: 3 }, { type: '商品质量问题', count: 8 },
+        { type: '描述/宣传不符', count: 4 }, { type: '物流配送问题', count: 3 },
       ],
     },
   },
@@ -135,8 +133,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '拼多多', productIds: ['PDD61033'], orders: 460, refundRate: 0.29, afterSales: 21, chatRisks: 12, lastOrderAt: '2026-08-13 10:02' },
       ],
       problemHits: [
-        { type: '少发', count: 4 }, { type: '包装破损', count: 2 }, { type: '质量问题', count: 16 },
-        { type: '描述/宣传不符', count: 9 }, { type: '服务类问题', count: 3 },
+        { type: '仓库发货问题', count: 4 }, { type: '包装破损', count: 2 }, { type: '商品质量问题', count: 16 },
+        { type: '描述/宣传不符', count: 9 }, { type: '服务体验问题', count: 3 },
       ],
     },
   },
@@ -150,8 +148,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '拼多多', productIds: ['PDD62001', 'PDD62002'], orders: 980, refundRate: 0.34, afterSales: 58, chatRisks: 26, lastOrderAt: '2026-08-13 17:55' },
       ],
       problemHits: [
-        { type: '少发', count: 7 }, { type: '包装破损', count: 12 }, { type: '质量问题', count: 62 },
-        { type: '描述/宣传不符', count: 30 }, { type: '价格/活动类问题', count: 4 }, { type: '服务类问题', count: 5 },
+        { type: '仓库发货问题', count: 7 }, { type: '包装破损', count: 12 }, { type: '商品质量问题', count: 62 },
+        { type: '描述/宣传不符', count: 30 }, { type: '价格/活动问题', count: 4 }, { type: '服务体验问题', count: 5 },
       ],
     },
   },
@@ -164,8 +162,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '拼多多', productIds: ['PDD62011'], orders: 540, refundRate: 0.32, afterSales: 26, chatRisks: 14, lastOrderAt: '2026-08-12 22:08' },
       ],
       problemHits: [
-        { type: '少发', count: 2 }, { type: '错发', count: 3 }, { type: '包装破损', count: 4 },
-        { type: '质量问题', count: 18 }, { type: '描述/宣传不符', count: 8 },
+        { type: '仓库发货问题', count: 5 }, { type: '包装破损', count: 4 }, { type: '商品质量问题', count: 18 },
+        { type: '描述/宣传不符', count: 8 },
       ],
     },
   },
@@ -179,7 +177,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '京东', productIds: ['JD78001'], orders: 190, refundRate: 0.05, afterSales: 2, chatRisks: 0, lastOrderAt: '2026-08-11 08:57' },
       ],
       problemHits: [
-        { type: '少发', count: 2 }, { type: '包装破损', count: 4 }, { type: '质量问题', count: 1 }, { type: '物流问题', count: 7 },
+        { type: '仓库发货问题', count: 2 }, { type: '包装破损', count: 4 }, { type: '商品质量问题', count: 1 },
+        { type: '物流配送问题', count: 7 },
       ],
     },
   },
@@ -192,7 +191,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '拼多多', productIds: ['PDD63001'], orders: 620, refundRate: 0.16, afterSales: 15, chatRisks: 6, lastOrderAt: '2026-08-13 13:08' },
       ],
       problemHits: [
-        { type: '少发', count: 2 }, { type: '包装破损', count: 3 }, { type: '质量问题', count: 10 }, { type: '物流问题', count: 6 },
+        { type: '仓库发货问题', count: 2 }, { type: '包装破损', count: 3 }, { type: '商品质量问题', count: 10 },
+        { type: '物流配送问题', count: 6 },
       ],
     },
   },
@@ -205,8 +205,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '拼多多', productIds: ['PDD63003'], orders: 890, refundRate: 0.28, afterSales: 34, chatRisks: 15, lastOrderAt: '2026-08-13 16:29' },
       ],
       problemHits: [
-        { type: '少发', count: 5 }, { type: '包装破损', count: 6 }, { type: '质量问题', count: 26 },
-        { type: '描述/宣传不符', count: 11 }, { type: '价格/活动类问题', count: 4 },
+        { type: '仓库发货问题', count: 5 }, { type: '包装破损', count: 6 }, { type: '商品质量问题', count: 26 },
+        { type: '描述/宣传不符', count: 11 }, { type: '价格/活动问题', count: 4 },
       ],
     },
   },
@@ -221,8 +221,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '京东', productIds: ['JD79001'], orders: 240, refundRate: 0.08, afterSales: 3, chatRisks: 1, lastOrderAt: '2026-08-11 20:36' },
       ],
       problemHits: [
-        { type: '少发', count: 3 }, { type: '包装破损', count: 2 }, { type: '质量问题', count: 6 },
-        { type: '物流问题', count: 8 }, { type: '服务类问题', count: 2 },
+        { type: '仓库发货问题', count: 3 }, { type: '包装破损', count: 2 }, { type: '商品质量问题', count: 6 },
+        { type: '物流配送问题', count: 8 }, { type: '服务体验问题', count: 2 },
       ],
     },
   },
@@ -235,8 +235,8 @@ const RAW: { seriesCode: string; code: QcCenterCode }[] = [
         { platform: '拼多多', productIds: ['PDD64001'], orders: 350, refundRate: 0.14, afterSales: 9, chatRisks: 3, lastOrderAt: '2026-08-12 17:58' },
       ],
       problemHits: [
-        { type: '少发', count: 2 }, { type: '错发', count: 1 }, { type: '包装破损', count: 1 },
-        { type: '质量问题', count: 4 }, { type: '物流问题', count: 2 },
+        { type: '仓库发货问题', count: 3 }, { type: '包装破损', count: 1 }, { type: '商品质量问题', count: 4 },
+        { type: '物流配送问题', count: 2 },
       ],
     },
   },
@@ -511,14 +511,13 @@ export function rangeTypeCounts(range: RangeKey, custom?: DateRange): Record<str
 
 /** 问题类型 → 责任部门（部门占比 = 其负责类型的问题数总和） */
 export const PROBLEM_DEPT: Record<string, string> = {
-  质量问题: '品质',
+  商品质量问题: '品质',
   '描述/宣传不符': '运营',
   包装破损: '快递/品质',
-  少发: '仓库',
-  错发: '仓库',
-  物流问题: '快递',
-  '价格/活动类问题': '运营',
-  '服务类问题': '客服',
+  仓库发货问题: '仓库',
+  物流配送问题: '快递',
+  '价格/活动问题': '运营',
+  服务体验问题: '客服',
 };
 
 /** 责任部门展示顺序 */

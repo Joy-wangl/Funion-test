@@ -2324,6 +2324,7 @@
 .ops-center .ib-bl-field { margin-bottom: 20px; }
 .ops-center .ib-bl-label { margin-bottom: 8px; font-size: var(--fs-base); color: var(--color-text-2); }
 .ops-center .ib-bl-none { font-size: var(--fs-base); color: var(--color-text-4); }
+.ops-center .ib-bl-plat { width: 160px; }
 .ops-center .ib-bl-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 8px; background: var(--color-fill-2); }
 .ops-center .ib-bl-seg button { height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: none; font-size: var(--fs-aux); color: var(--color-text-2); cursor: pointer; white-space: nowrap; }
 .ops-center .ib-bl-seg button.on { background: var(--color-primary-light); color: var(--color-primary); font-weight: var(--fw-medium); }
@@ -3963,6 +3964,14 @@
 .ops-center .mk-page .sg-actions {
   grid-column: span 2 / -1;
 }
+/* 竞店任务筛选操作行定稿（2026-11-14 红框）：重置/查询/批量操作统一右置、落创建任务左侧；列表卡顶独立批量条已删 */
+/* 批量操作合并钮：下拉气泡列「批量删除/批量取关」两动作各带可执行条数（具体次数在气泡内展示）；气泡同页内下拉气泡语言 */
+.ops-center .mk-jd-batchwrap { position: relative; display: inline-flex; }
+.ops-center .mk-jd-batchwrap .sg-btn svg { flex: none; }
+.ops-center .mk-jd-batchpop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 80; display: flex; flex-direction: column; gap: 2px; min-width: 148px; padding: 6px; background: #fff; border: 1px solid #e8ebf1; border-radius: 12px; box-shadow: 0 10px 30px rgba(26, 34, 56, 0.12); }
+.ops-center .mk-jd-batchitem { padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: var(--fs-base); color: #445066; cursor: pointer; white-space: nowrap; }
+.ops-center .mk-jd-batchitem:hover:not(:disabled) { background: #f5f8ff; color: var(--color-primary); }
+.ops-center .mk-jd-batchitem:disabled { color: #b8bfca; cursor: not-allowed; }
 /* 下划线式 tab：默认灰字，选中蓝字＋底部 2px 蓝线 */
 .ops-center .mk2-seg {
   display: flex;
@@ -4070,33 +4079,22 @@
 /* 内部匹配列表态：仅命中计数（命中绿色 / 无命中灰色），匹配明细不再直接展示于列表 */
 .ops-center .mk-hits { font-size: var(--fs-aux); color: var(--color-success); white-space: nowrap; }
 .ops-center .mk-nomatch { font-size: var(--fs-aux); color: var(--color-text-3); }
-/* 筛选收起/展开：纯文字＋chevron（参考图「收起^」态） */
-.ops-center .mk-jd-fold { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; color: var(--color-text-2); font-size: var(--fs-base); cursor: pointer; }
-.ops-center .mk-jd-fold:hover { color: var(--color-primary); }
-.ops-center .mk-jd-fold svg { transition: transform 0.15s; }
-.ops-center .mk-jd-fold svg.up { transform: rotate(180deg); }
 /* 监控商品数：蓝数 */
 .ops-center .mk-jd-count { color: var(--color-primary); }
+/* 可见成员标签列：标签换行最多两排（超出由行测量收敛为 +N 标签） */
+.ops-center .mk-jd-members { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.ops-center .mk-jd-member { padding: 2px 8px; border-radius: var(--radius-sm); background: var(--color-fill-2); color: var(--color-text-2); font-size: var(--fs-aux); font-weight: 500; white-space: nowrap; }
+.ops-center .mk-jd-member.more { background: #e8ebf1; color: var(--color-text-3); }
 /* 竞店表删除类红链（点击走二次确认弹窗） */
 .ops-center .mk-table .actions-col a.danger { color: var(--color-danger); }
-/* 竞店表操作列横排一行（覆盖全局 actions-col 子元素 block 竖排） */
-.ops-center .mk-jd-table .actions-col a { display: inline-block; margin-right: 10px; }
-.ops-center .mk-jd-table .actions-col a:last-child { margin-right: 0; }
+/* 竞店表操作列竖排链接栈（任务表按需求改竖排，与店铺商品表同口径） */
+.ops-center .mk-jd-table .actions-col a { display: block; margin-right: 0; line-height: 1.9; }
 /* 店铺商品表操作列恢复竖排展示（与淘宝/小店表一致），链接行行内块换行 */
 .ops-center .mk-jd-table.mk-jd-goods-table .actions-col a { display: block; margin-right: 0; line-height: 1.9; }
-/* 店铺商品竞品链接：标签灰色 + 链接主色，超长截断 */
-.ops-center .mk-link-row { display: flex; align-items: baseline; gap: 2px; min-width: 0; margin-top: 2px; font-size: var(--fs-aux); line-height: 1.5; }
-.ops-center .mk-link-label { flex: none; color: var(--color-text-3); }
-.ops-center .mk-link { color: var(--color-primary); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ops-center .mk-link:hover { text-decoration: underline; }
-/* 店铺商品屏蔽店铺：icon 按钮位于一键匹配左侧，点击弹出店铺多选气泡 */
-.ops-center .mk-shop-block { position: relative; display: inline-flex; vertical-align: middle; }
-.ops-center .mk-shop-block-btn { width: 40px; height: 40px; padding: 0; border-radius: 10px; border: 1px solid var(--color-border); background: #fff; color: var(--color-text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.ops-center .mk-shop-block-btn:hover { color: var(--color-primary); border-color: var(--color-primary); }
-.ops-center .mk-shop-block-btn.active { color: var(--color-primary); border-color: var(--color-primary); background: var(--color-primary-light-2); }
-.ops-center .mk-shop-block-count { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--color-primary); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
-.ops-center .mk-shop-block-menu { min-width: 160px; }
-/* 销量涨幅：三行结构（前日/当日/涨幅），对标销量趋势列的清晰标签布局 */
+/* 竞品链接合并进标题：标题即超链（继承标题色），悬浮主色＋下划线 */
+.ops-center .mk-gtitle-link { display: block; min-width: 0; color: inherit; text-decoration: none; }
+.ops-center .mk-gtitle-link:hover { color: var(--color-primary); text-decoration: underline; }
+/* 销量涨幅：三行结构（前日/昨日/涨幅），对标销量趋势列的清晰标签布局 */
 .ops-center .mk-sales { display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
 .ops-center .mk-sales-row { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-base); }
 .ops-center .mk-sales-label { flex: none; color: var(--color-text-3); font-size: var(--fs-aux); min-width: 32px; }
@@ -4104,6 +4102,13 @@
 .ops-center .mk-sales-value.mk-sales-now { color: var(--color-text); font-weight: var(--fw-semibold); }
 .ops-center .mk-sales-delta { font-size: var(--fs-aux); color: var(--color-success); font-variant-numeric: tabular-nums; font-weight: var(--fw-medium); }
 .ops-center .mk-sales-delta.down { color: var(--color-danger); }
+/* 创建/更新时间复合列：表头标题行＋两档排序入口竖排；单元格两行标签值，语言同销量涨幅 */
+.ops-center .mk-time-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ops-center .mk-time-head-t { font-weight: var(--fw-medium); }
+.ops-center .mk-time { display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
+.ops-center .mk-time-row { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-base); }
+.ops-center .mk-time-label { flex: none; color: var(--color-text-3); font-size: var(--fs-aux); min-width: 48px; }
+.ops-center .mk-time-value { color: var(--color-text-2); font-variant-numeric: tabular-nums; }
 /* 竞店商品同页两段的分段标题：无边框纯文字，靠字重与间距建立层级 */
 .ops-center .mk-jd-sec { margin: 0 0 10px 2px; font-size: 14px; font-weight: 600; color: var(--color-text); }
 .ops-center .mk-jd-sec-gap { margin-top: 20px; scroll-margin-top: 72px; }
@@ -7442,11 +7447,6 @@
 .ops-center .content:has(.page.show > .vs-home),
 .ops-center .main:has(.page.show > .vs-home),
 .ops-center .page.show:has(> .vs-home) { min-height: 0; }
-/* 智能作图工作台同范式：祖先 flex 链补 min-height:0 并定高外壳，左配置/右创作中心各自内滚 */
-.ops-center.app:has(.page.show > .si-studio) { height: 100%; min-height: 0; }
-.ops-center .content:has(.page.show > .si-studio),
-.ops-center .main:has(.page.show > .si-studio),
-.ops-center .page.show:has(> .si-studio) { min-height: 0; }
 .ops-center .mc-page { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-bg); }
 /* 页级头部卡：单行工具条范式（返回 + 下划线 tab + 右侧操作），底边线即 tab 轨道线 */
 .ops-center .mc-headcard { flex: none; background: #fff; border-radius: var(--radius-xl); box-shadow: var(--shadow-md); overflow: hidden; }

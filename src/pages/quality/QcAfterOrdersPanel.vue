@@ -31,6 +31,12 @@ const props = defineProps<{
   embedded?: boolean;
   platform?: string | null;
   atype?: string | null;
+  /** 有没有会话（全部/有会话/无会话，同售后列表页口径），缺省不限 */
+  sess?: string;
+  /** 是否有客服标签（全部/已打标/未打标，同售后列表页口径），缺省不限 */
+  tagged?: string;
+  /** 提供时操作列渲染「商品信息」入口，点击前往关联商品场景并带入该行编码归属商品ID */
+  onGoods?: (code: string) => void;
   /** 商品维度内嵌（已在店铺内）：隐藏平台列与导出平台字段，单平台上下文无需重复展示 */
   hidePlat?: boolean;
   /** 关联会话弹窗内修改命中类型时回传宿主（与列表会话卡同源回写），缺省面板自行回写缓存 */
@@ -81,6 +87,11 @@ const filtered = computed(() => {
       if (props.psub && o.psub !== props.psub) return false;
       if (props.platform && o.platform !== props.platform) return false;
       if (props.atype && o.type !== props.atype) return false;
+      if (props.sess === '有会话' && !o.sessionId) return false;
+      if (props.sess === '无会话' && o.sessionId) return false;
+      if (props.tagged === '已打标' && !o.csTag) return false;
+      /* 未打标＝有会话但客服未打标；无会话单不参与打标口径（同售后列表页） */
+      if (props.tagged === '未打标' && (!o.sessionId || o.csTag)) return false;
       return true;
     });
   }
@@ -106,7 +117,7 @@ const pageSize = 20;
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)));
 const rows = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize));
 /* 外部大类/小类快选、内嵌态 pill 条件与头部时间范围变化后收敛，页码回到首页避免停在空页 */
-watch(() => [props.ptype, props.psub, props.range, props.custom, props.platform, props.atype], () => { page.value = 1; });
+watch(() => [props.ptype, props.psub, props.range, props.custom, props.platform, props.atype, props.sess, props.tagged], () => { page.value = 1; });
 /* 外部平台初值变化（总览矩阵点格前往）直接生效到草稿与生效条件 */
 watch(() => props.initPlatform, (v) => {
   const p = v ?? AO_ALL.platform;
@@ -131,6 +142,8 @@ const statusTag = (s: string) => (s === '已处理' ? 'green' : s === '已拒绝
 
 /* 商品维度全部SKU 态：编码列改 SKU 复合列（主图/名称/销量）；指定 SKU 或系列维度保持商品编码 */
 const skuColMode = computed(() => !!props.skuOf && props.skuScope === null);
+/* 系列详情内嵌态隐藏商品编码列：编码已由抽屉顶部编码 tab 切换承接，行内不再重复展示 */
+const hideCodeCol = computed(() => !!props.embedded && !props.skuOf);
 const skuCellOf = (o: OnlineAfterOrder) => {
   const sk = props.skuOf?.(o.afterNo) ?? '—';
   const meta = props.skuMeta?.(sk) ?? { thumb: '', sales: 0 };
@@ -178,7 +191,7 @@ defineExpose({ exportCsv });
 </script>
 
 <template>
-  <div class="qc-ao-panel" :class="{ 'ao-has-psub': showPsub, 'ao-compact': hidePlat && embedded, 'ao-sku-col': skuColMode }">
+  <div class="qc-ao-panel" :class="{ 'ao-has-psub': showPsub, 'ao-compact': hidePlat && embedded, 'ao-sku-col': skuColMode, 'ao-no-code': hideCodeCol }">
     <div v-if="!embedded" class="sg-filter">
       <div class="sg-grid">
         <div v-if="codeScope === undefined" class="sg-field">
@@ -229,7 +242,7 @@ defineExpose({ exportCsv });
         <tr>
           <th v-if="!hidePlat">平台</th>
           <th>订单/售后单号</th>
-          <th>{{ skuColMode ? 'SKU' : '商品编码' }}</th>
+          <th v-if="!hideCodeCol">{{ skuColMode ? 'SKU' : '商品编码' }}</th>
           <th>售后类型 / 售后原因</th>
           <th>客服标签</th>
           <th v-if="showPsub">问题小类</th>
@@ -258,7 +271,7 @@ defineExpose({ exportCsv });
               </div>
             </div>
           </td>
-          <td v-else><span class="tag">{{ o.code }}</span></td>
+          <td v-else-if="!hideCodeCol"><span class="tag">{{ o.code }}</span></td>
           <td class="col-name">
             <div><span class="tag">{{ o.type }}</span></div>
             <div class="ao-reason" :title="o.reason">{{ o.reason }}</div>
@@ -272,12 +285,13 @@ defineExpose({ exportCsv });
           <td>
             <div class="qc-op-col">
               <a v-if="o.sessionId" @click="sessionModalId = o.sessionId">查看会话</a>
-              <span v-else class="ao-dim">—</span>
+              <span v-else-if="!onGoods" class="ao-dim">—</span>
+              <a v-if="onGoods" @click="onGoods(o.code)">商品信息</a>
             </div>
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td :colspan="7 + (hidePlat ? -1 : 0) + (showPsub ? 1 : 0) + (embedded ? 0 : 1)">
+          <td :colspan="7 + (hidePlat ? -1 : 0) + (showPsub ? 1 : 0) + (embedded ? 0 : 1) + (hideCodeCol ? -1 : 0)">
             <div class="sg-empty-wrap">
               <div class="sg-empty-icon">◌</div>
               <div>暂无数据，请调整筛选条件</div>

@@ -14,7 +14,7 @@ import QcTodoDetailDrawer from './QcTodoDetailDrawer.vue';
 import { QC_TODOS, todoFromDraft } from './qcTodoData';
 import { DEFAULT_WEIGHTS, gradeOf, scoreOf, type AuditWeights } from './qcAuditData';
 import { qcGet } from './qcApi';
-import { GRADE_COLOR, SHOP_PLATS, optEverOf, optStatusOf, qcShopGoods, qcShops, shopGoodHitTypes, shopGoodOfCode, shopGoodsJumpSeed, shopGoodSkus, shopGradeOf, shopOpsOf, onlineSeries, onlineSessionsOf, patchOnlineSession, type ShopGood, type ShopGoodSku, type ShopPlat } from './qcOnlineData';
+import { GRADE_COLOR, SHOP_PLATS, optEverOf, optStatusOf, qcShopGoods, qcShops, seriesNamesOfGood, shopGoodHitTypes, shopGoodOfCode, shopGoodsJumpSeed, shopGoodSkus, shopGradeOf, shopOpsOf, onlineSeries, onlineSessionsOf, patchOnlineSession, type ShopGood, type ShopGoodSku, type ShopPlat } from './qcOnlineData';
 import { PROBLEM_TYPE_COLOR, type QcCenterSeries } from './qcCenterData';
 import type { ChatHit, ChatSession } from './data';
 
@@ -149,7 +149,7 @@ const productCtx = (g: ShopGood) => {
   };
 };
 
-/* ---------- 查询条件：搜索（商品名/商品ID/商品编码）+ 平台 + 店铺 + 运营组长 + 运营专员 + 运营助理 + 上架时间 + 命中问题类型 ---------- */
+/* ---------- 查询条件：搜索（商品名/商品ID/商品编码）+ 系列编码 + 平台 + 店铺 + 运营组长 + 运营专员 + 运营助理 + 上架时间 + 命中问题类型 ---------- */
 import { QC_PROBLEM_TYPES } from './qcCenterData';
 import { HIT_CAT_DEF } from './qcOnlineData';
 
@@ -163,6 +163,7 @@ type EverSel = '全部' | '优化过' | '未优化过';
 const EVER_OPTS: EverSel[] = ['全部', '优化过', '未优化过'];
 const blankF = () => ({
   q: '',
+  series: '',
   platform: '全部平台' as PlatSel,
   shop: '',
   opsLeader: '',
@@ -229,6 +230,9 @@ const filtered = computed(() => goods.value.flatMap((g) => {
   }
   if (f.ever === '优化过' && !optEverOf(g)) return [];
   if (f.ever === '未优化过' && optEverOf(g)) return [];
+  /* 系列编码：按「关联ID」同源归属反查该商品所属系列，模糊匹配系列简称（跳转代入与页内搜索同口径） */
+  const sKw = f.series.trim().toLowerCase();
+  if (sKw && !seriesNamesOfGood(g.id).some((n) => n.toLowerCase().includes(sKw))) return [];
   const kws = f.q.trim().toLowerCase().split(/[\s,，、]+/).filter(Boolean);
   if (kws.length && !kws.some((kw) => kwHit(g, kw))) return [];
   return [{ g, shop }];
@@ -420,13 +424,13 @@ const openOptGood = (g: ShopGood) => {
   shopGoodsJumpSeed.value = { q: g.id };
 };
 
-/* 跳转带入条件：店铺列表「店铺商品」带「店铺 + 平台」，监控列表「关联ID」带商品编码搜索；立即生效，消费后清空种子（侧栏直达不带筛选） */
+/* 跳转带入条件：店铺列表「店铺商品」带「店铺 + 平台」，监控列表「关联ID」系列级带系列编码、单编码带商品编码搜索；立即生效，消费后清空种子（侧栏直达不带筛选） */
 watch(shopGoodsJumpSeed, (s) => {
   if (!s) return;
   const shop = s.shopId ? shopOf(s.shopId) : null;
   const next = shop
-    ? { ...blankF(), q: '', platform: shop.platform as PlatSel, shop: shop.name }
-    : { ...blankF(), q: s.q ?? '' };
+    ? { ...blankF(), q: s.q ?? '', series: s.series ?? '', platform: shop.platform as PlatSel, shop: shop.name }
+    : { ...blankF(), q: s.q ?? '', series: s.series ?? '' };
   draft.value = { ...next };
   applied.value = { ...next };
   /* 系列详情·关联商品「详情」带入 openDetail：定位到该商品后直接打开其详情（商品列表/详情页） */
@@ -440,7 +444,7 @@ watch(shopGoodsJumpSeed, (s) => {
 
 <template>
   <div class="qc-ss-page">
-    <!-- 查询条件：搜索 / 平台 / 店铺 / 运营组长 / 运营专员 / 运营助理 / 上架时间 / 命中问题类型 -->
+    <!-- 查询条件：搜索 / 系列编码 / 平台 / 店铺 / 运营组长 / 运营专员 / 运营助理 / 上架时间 / 命中问题类型 -->
     <div class="sg-filter">
       <div class="sg-grid">
         <div class="sg-field">
@@ -591,6 +595,15 @@ watch(shopGoodsJumpSeed, (s) => {
         <div class="sg-field">
           <label>是否优化过</label>
           <BubbleSelect class-name="sg-select" :value="draft.ever" :options="EVER_OPTS" @change="(v: string) => (draft.ever = v as EverSel)" />
+        </div>
+        <div class="sg-field">
+          <label>系列编码</label>
+          <span class="sg-inputwrap">
+            <input class="sg-input" placeholder="输入系列编码" :value="draft.series" @input="draft.series = ($event.target as HTMLInputElement).value" @keyup.enter="onQuery">
+            <button v-if="draft.series" type="button" class="sg-clear" title="清除" @click="draft.series = ''; onQuery()">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" /><path d="m9 9 6 6M15 9-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" /></svg>
+            </button>
+          </span>
         </div>
         <div class="sg-field-actions">
           <button type="button" class="sg-btn" @click="onReset">重置</button>

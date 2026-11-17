@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { CSSProperties, Ref } from 'vue';
+import type { Ref } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import DateRangePicker from '../../components/DateRangePicker.vue';
 import Ellipsis from '../../components/Ellipsis.vue';
@@ -478,6 +478,8 @@ const taskActs = (t: SmTask): MkTaskAct[] => {
 
 /* 竞店任务：任务＝输入店铺名称后到该店监控商品销量；状态/最近更新时间给监控链路状态感 */
 type JdTaskStatus = '监控中' | '已停止';
+/* 当前登录成员（与顶栏同源）：竞店任务可见成员与操作权限口径 */
+const CUR_USER = '七妮妮';
 interface JdTaskRow {
   id: string;
   name: string;
@@ -485,29 +487,34 @@ interface JdTaskRow {
   status: JdTaskStatus;
   updated: string;
   creator: string;
+  /** 可见成员：首含创建人；他人创建同名店铺任务时不新建，加入此处 */
+  members: string[];
   time: string;
 }
 const jdTaskRows = ref<JdTaskRow[]>([
-  { id: 'jt01', name: '义乌居家日用源头直供旗舰', count: 0, status: '监控中', updated: '2026-10-29 09:02:11', creator: '大侠', time: '2026-10-27 17:52:27' },
-  { id: 'jt02', name: '果奇旗舰店', count: 3, status: '监控中', updated: '2026-10-29 09:12:44', creator: '大侠', time: '2026-10-27 17:52:12' },
-  { id: 'jt03', name: '爱摩尼旗舰店', count: 3, status: '监控中', updated: '2026-10-29 08:57:03', creator: '大侠', time: '2026-10-27 17:51:58' },
-  { id: 'jt04', name: '米卡博旗舰店', count: 46, status: '监控中', updated: '2026-10-29 09:10:26', creator: '大侠', time: '2026-10-27 17:51:33' },
-  { id: 'jt05', name: '好管家旗舰店', count: 58, status: '监控中', updated: '2026-10-29 09:05:52', creator: '大侠', time: '2026-10-27 17:51:15' },
-  { id: 'jt06', name: '小鹿家生活馆', count: 37, status: '已停止', updated: '2026-10-28 22:40:19', creator: '大侠', time: '2026-10-27 17:21:04' },
-  { id: 'jt07', name: '万宝绿旗舰店', count: 25, status: '监控中', updated: '2026-10-29 08:49:37', creator: '大侠', time: '2026-10-27 17:20:51' },
-  { id: 'jt08', name: '蘑菇小队日用百货创意小商品', count: 61, status: '监控中', updated: '2026-10-29 09:11:08', creator: '大侠', time: '2026-10-27 17:20:35' },
-  { id: 'jt09', name: '俏俏家居精品日用百货小商品', count: 0, status: '已停止', updated: '2026-10-26 18:03:45', creator: '大侠', time: '2026-10-27 17:20:17' },
-  { id: 'jt10', name: '可可尚佳家居旗舰店', count: 44, status: '监控中', updated: '2026-10-29 09:08:15', creator: '大侠', time: '2026-10-27 17:19:51' },
-  { id: 'jt11', name: '诠艺旗舰店', count: 19, status: '监控中', updated: '2026-10-29 08:36:59', creator: '大侠', time: '2026-10-27 17:10:22' },
+  { id: 'jt01', name: '义乌居家日用源头直供旗舰', count: 0, status: '监控中', updated: '2026-10-29 09:02:11', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:52:27' },
+  { id: 'jt02', name: '果奇旗舰店', count: 3, status: '监控中', updated: '2026-10-29 09:12:44', creator: '大侠', members: ['大侠', '七妮妮', '李四', '王龙'], time: '2026-10-27 17:52:12' },
+  { id: 'jt03', name: '爱摩尼旗舰店', count: 3, status: '监控中', updated: '2026-10-29 08:57:03', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:51:58' },
+  { id: 'jt04', name: '米卡博旗舰店', count: 46, status: '监控中', updated: '2026-10-29 09:10:26', creator: '七妮妮', members: ['七妮妮', '大侠'], time: '2026-10-27 17:51:33' },
+  { id: 'jt05', name: '好管家旗舰店', count: 58, status: '监控中', updated: '2026-10-29 09:05:52', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:51:15' },
+  { id: 'jt06', name: '小鹿家生活馆', count: 37, status: '已停止', updated: '2026-10-28 22:40:19', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:21:04' },
+  { id: 'jt07', name: '万宝绿旗舰店', count: 25, status: '监控中', updated: '2026-10-29 08:49:37', creator: '七妮妮', members: ['七妮妮', '大侠'], time: '2026-10-27 17:20:51' },
+  { id: 'jt08', name: '蘑菇小队日用百货创意小商品', count: 61, status: '监控中', updated: '2026-10-29 09:11:08', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:20:35' },
+  { id: 'jt09', name: '俏俏家居精品日用百货小商品', count: 0, status: '已停止', updated: '2026-10-26 18:03:45', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:20:17' },
+  { id: 'jt10', name: '可可尚佳家居旗舰店', count: 44, status: '监控中', updated: '2026-10-29 09:08:15', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:19:51' },
+  { id: 'jt11', name: '诠艺旗舰店', count: 19, status: '监控中', updated: '2026-10-29 08:36:59', creator: '大侠', members: ['大侠', '七妮妮'], time: '2026-10-27 17:10:22' },
+  /* 他人任务且我非可见成员：列表不可见；我创建同名店铺任务时转为加入可见成员 */
+  { id: 'jt12', name: '天辰博物旗舰店', count: 12, status: '监控中', updated: '2026-10-29 09:03:40', creator: '李四', members: ['李四'], time: '2026-10-27 16:48:09' },
 ]);
-const jdTaskEmpty = { name: '', creator: '', from: '', to: '' };
+const jdTaskEmpty = { name: '', creator: '', member: '', from: '', to: '' };
 const jdTaskFilter = ref({ ...jdTaskEmpty });
 const jdTaskApplied = ref({ ...jdTaskEmpty });
-/* 筛选区收起/展开：收起态仅留操作行（参考图「收起^」） */
-const jdTaskFold = ref(false);
 const jdTaskList = computed(() => jdTaskRows.value.filter((r) => {
+  /* 可见性：仅创建人或可见成员能看到该任务（取消关注后即退出列表） */
+  if (r.creator !== CUR_USER && !r.members.includes(CUR_USER)) return false;
   if (jdTaskApplied.value.name && !r.name.includes(jdTaskApplied.value.name)) return false;
   if (jdTaskApplied.value.creator && !r.creator.includes(jdTaskApplied.value.creator)) return false;
+  if (jdTaskApplied.value.member && !r.members.some((m) => m.includes(jdTaskApplied.value.member))) return false;
   if (jdTaskApplied.value.from && r.time.slice(0, 10) < jdTaskApplied.value.from) return false;
   if (jdTaskApplied.value.to && r.time.slice(0, 10) > jdTaskApplied.value.to) return false;
   return true;
@@ -517,6 +524,55 @@ const jdDeleteTask = (r: JdTaskRow) => askConfirm('删除任务', `删除竞店�
   jdTaskRows.value = jdTaskRows.value.filter((x) => x.id !== r.id);
   pushToast('任务已删除');
 });
+/* 取消关注：仅「可见成员且非创建人」可操作；退出可见成员后任务从其列表消失 */
+const jdUnfollow = (r: JdTaskRow) => askConfirm('取消关注', `取消关注后，竞店任务「${r.name}」将不再出现在你的列表`, () => {
+  r.members = r.members.filter((m) => m !== CUR_USER);
+  pushToast(`已取消关注「${r.name}」`);
+});
+
+/* 勾选与批量：批量删除仅计我创建的任务，批量取关仅计「我为可见成员且非创建人」的任务；按钮带可执行条数 */
+const jdChecked = ref<string[]>([]);
+const jdCheckedRows = computed(() => jdTaskList.value.filter((r) => jdChecked.value.includes(r.id)));
+const jdDelRows = computed(() => jdCheckedRows.value.filter((r) => r.creator === CUR_USER));
+const jdUnfollowRows = computed(() => jdCheckedRows.value.filter((r) => r.creator !== CUR_USER && r.members.includes(CUR_USER)));
+const jdAllOn = computed(() => jdTaskList.value.length > 0 && jdTaskList.value.every((r) => jdChecked.value.includes(r.id)));
+const toggleJdAll = () => { jdChecked.value = jdAllOn.value ? [] : jdTaskList.value.map((r) => r.id); };
+const toggleJdCheck = (id: string) => { jdChecked.value = jdChecked.value.includes(id) ? jdChecked.value.filter((x) => x !== id) : [...jdChecked.value, id]; };
+/* 列表收敛（筛选/删除/取关）后清理已不存在的勾选 */
+watch(jdTaskList, (rows) => { jdChecked.value = jdChecked.value.filter((id) => rows.some((r) => r.id === id)); });
+const jdBatchDelete = () => {
+  const ids = jdDelRows.value.map((r) => r.id);
+  if (!ids.length) return;
+  askConfirm('删除任务', `删除已勾选的 ${ids.length} 个竞店任务？删除后不可恢复`, () => {
+    jdTaskRows.value = jdTaskRows.value.filter((x) => !ids.includes(x.id));
+    jdChecked.value = jdChecked.value.filter((id) => !ids.includes(id));
+    pushToast(`已删除 ${ids.length} 个任务`);
+  });
+};
+const jdBatchUnfollow = () => {
+  const ids = jdUnfollowRows.value.map((r) => r.id);
+  if (!ids.length) return;
+  askConfirm('取消关注', `取消关注后，已勾选的 ${ids.length} 个竞店任务将不再出现在你的列表`, () => {
+    ids.forEach((id) => {
+      const r = jdTaskRows.value.find((x) => x.id === id);
+      if (r) r.members = r.members.filter((m) => m !== CUR_USER);
+    });
+    jdChecked.value = jdChecked.value.filter((x) => !ids.includes(x));
+    pushToast(`已取消关注 ${ids.length} 个任务`);
+  });
+};
+
+/* 批量操作合并钮：下拉气泡列两动作与可执行条数；点击气泡外关闭 */
+const jdBatchOpen = ref(false);
+const jdBatchBoxRef = ref<HTMLElement | null>(null);
+const onJdBatchDocDown = (e: PointerEvent) => {
+  if (jdBatchOpen.value && !jdBatchBoxRef.value?.contains(e.target as Node)) jdBatchOpen.value = false;
+};
+onMounted(() => document.addEventListener('pointerdown', onJdBatchDocDown));
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onJdBatchDocDown));
+
+/* 可见成员标签列：最多展示三个成员，超出收敛为 +N 标签 */
+const MEMBER_MAX = 3;
 
 /* 创建竞店任务：筛选操作行主入口；弹窗仅店铺名称（必填）＋备注（选填） */
 const jdCreateModal = ref(false);
@@ -525,13 +581,21 @@ const openJdCreate = () => { jdCreateForm.value = { shop: '', note: '' }; jdCrea
 const confirmJdCreate = () => {
   const name = jdCreateForm.value.shop.trim();
   if (!name) { pushToast('请输入店铺名称', 'error'); return; }
-  if (jdTaskRows.value.some((r) => r.name === name)) { pushToast(`竞店任务「${name}」已存在`, 'error'); return; }
-  jdTaskRows.value.unshift({ id: `jt${Date.now()}`, name, count: 0, status: '监控中', updated: nowTime(), creator: '大侠', time: nowTime() });
+  /* 同名店铺任务已存在：不重复建任务，把当前成员加入可见成员 */
+  const exist = jdTaskRows.value.find((r) => r.name === name);
+  if (exist) {
+    if (exist.members.includes(CUR_USER)) { pushToast(`竞店任务「${name}」已存在，你已是可见成员`, 'error'); return; }
+    exist.members = [...exist.members, CUR_USER];
+    jdCreateModal.value = false;
+    pushToast(`该店铺已有竞店任务，已将你加入「${name}」的可见成员`);
+    return;
+  }
+  jdTaskRows.value.unshift({ id: `jt${Date.now()}`, name, count: 0, status: '监控中', updated: nowTime(), creator: CUR_USER, members: [CUR_USER], time: nowTime() });
   jdCreateModal.value = false;
   pushToast(`竞店任务「${name}」已创建，监控中`);
 };
 
-/* 店铺商品：售价红数 / 近两日销量（前日→当日＋涨幅）/ 更新时间 / 店铺副行按截图口径；种子均未完善 */
+/* 店铺商品：售价红数 / 近两日销量（前日→昨日＋涨幅，过百补+）/ 创建/更新时间（首次创建＋最近更新两行）/ 标题即竞品链接 / 店铺副行；种子均未完善 */
 interface JdGoodsRow {
   id: string;
   name: string;
@@ -541,63 +605,65 @@ interface JdGoodsRow {
   price: number;
   /** 前一日销量 */
   salesPrev: number;
-  /** 当日销量；涨幅＝当日－前日（筛选与排序同口径） */
+  /** 昨日销量；涨幅＝昨日－前日（筛选与排序同口径） */
   salesToday: number;
   /* 内部匹配命中清单（空数组=无命中），列表态仅暴露计数 */
   match: MkMatch[];
+  /** 首次创建时间；与 time（最近更新）合成「创建/更新时间」列 */
+  created: string;
   time: string;
   /** 竞品链接（外部商品详情页），空=不展示 */
   link?: string;
 }
 const jdGrowth = (r: JdGoodsRow) => r.salesToday - r.salesPrev;
 const fmtSales = (n: number) => n.toLocaleString('en-US');
+/* 销量过百补 + 号（100+ / 200+ 口径），仅销量值使用，涨幅不带 */
+const fmtSalesPlus = (n: number) => `${fmtSales(n)}${n > 100 ? '+' : ''}`;
 const jdGoodsRows: JdGoodsRow[] = [
   { id: 'jg01', name: '哈兰德擦手巾挂式世界足球赛周边擦手帕卫生间厨房吸水速干毛巾', img: ecMain(0), shop: '嘉晨日用百货', complete: false, price: 12.9, salesPrev: 1200, salesToday: 7200, match: [
     { img: ecMain(7), plat: '抖音', shop: '锦致生活旗舰店', title: '休闲宽松连帽卫衣女秋季新款外套上衣 百搭通勤', goodsId: 'SP-10284752', series: 'ZH-LMWD-0921', fuse: 86.4, sku: 72.1 },
     { img: ecMain(8), plat: '抖音', shop: '轻享好物旗舰店', title: '便携式迷你榨汁杯家用小型果汁机', goodsId: 'SP-10763211', series: 'ZH-ZBJ-0331', fuse: 74.6, sku: 58.9 },
-  ], time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029607&template=ML20260813-01' },
-  { id: 'jg02', name: '煤气灶防滑支架厨房锅炉架通用防风罩炒锅加高灶台架托燃气灶支架', img: ecMain(1), shop: '嘉晨日用百货', complete: false, price: 14.3, salesPrev: 1800, salesToday: 7800, match: [], time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029608&template=ML20260813-01' },
+  ], created: '2026-10-12 09:24:18', time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029607&template=ML20260813-01' },
+  { id: 'jg02', name: '煤气灶防滑支架厨房锅炉架通用防风罩炒锅加高灶台架托燃气灶支架', img: ecMain(1), shop: '嘉晨日用百货', complete: false, price: 14.3, salesPrev: 1800, salesToday: 7800, match: [], created: '2026-10-15 16:40:02', time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029608&template=ML20260813-01' },
   { id: 'jg03', name: '冰箱贴磁贴置物架侧面可爱磁吸收纳盒厨房壁挂免打孔多功能磁力贴', img: ecMain(2), shop: '嘉晨日用百货', complete: false, price: 12.9, salesPrev: 2000, salesToday: 8000, match: [
     { img: ecMain(6), plat: '拼多多', shop: '谷麦甄选旗舰店', title: '坚果燕麦片早餐代餐冲饮 500g×2袋 无蔗糖', goodsId: 'SP-10451263', series: 'ZH-JGYM-0512', fuse: 78.2, sku: 61.5 },
-  ], time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029609&template=ML20260813-01' },
-  { id: 'jg04', name: '葡萄香皂整串纯手工串香薰皂家用洗手持久留香肥皂伴手礼生日礼物', img: ecMain(3), shop: '嘉晨日用百货', complete: false, price: 18.8, salesPrev: 950, salesToday: 6950, match: [], time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029610&template=ML20260813-01' },
+  ], created: '2026-10-09 11:05:47', time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029609&template=ML20260813-01' },
+  { id: 'jg04', name: '葡萄香皂整串纯手工串香薰皂家用洗手持久留香肥皂伴手礼生日礼物', img: ecMain(3), shop: '嘉晨日用百货', complete: false, price: 18.8, salesPrev: 950, salesToday: 6950, match: [], created: '2026-10-18 20:13:29', time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029610&template=ML20260813-01' },
   { id: 'jg05', name: '新款升级版高颜值山型凸面宽头软毛牙刷护眼清洁情侣家用学生清洁', img: ecMain(4), shop: '嘉晨日用百货', complete: false, price: 11.9, salesPrev: 1400, salesToday: 7400, match: [
     { img: ecMain(9), plat: '淘宝', shop: '云朵优品旗舰店', title: '连帽卫衣女宽松bf风长袖上衣 慵懒风外套', goodsId: 'SP-10284509', series: 'ZH-LMWD-0921', fuse: 65.3, sku: 51.8 },
-  ], time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029611&template=ML20260813-01' },
+  ], created: '2026-10-11 08:47:55', time: '2026-10-28 21:09:10', link: 'https://detail.tmall.com/item.htm?id=809971029611&template=ML20260813-01' },
   { id: 'jg06', name: '果奇不锈钢厨房置物架台面调料收纳架多功能刀架砧板架一体收纳架', img: ecMain(5), shop: '果奇旗舰店', complete: true, price: 39.9, salesPrev: 2100, salesToday: 3300, match: [
     { img: ecMain(0), plat: '淘宝', shop: '白屿家居小铺', title: '【10A抗菌】桂枫3.0Pro玻尿酸凉感深睡重力被 夏凉被', goodsId: 'SP-10284001', series: 'ZH-ZLBT-0823', fuse: 88.5, sku: 76.3 },
     { img: ecMain(2), plat: '淘宝', shop: '臻品厨具专营店', title: '316不锈钢保温杯大容量车载水杯男女便携直饮', goodsId: 'SP-10284023', series: 'ZH-BWB-0618', fuse: 71.2, sku: 64.8 },
-  ], time: '2026-10-29 09:12:44', link: 'https://detail.tmall.com/item.htm?id=809971029612&template=ML20260813-01' },
-  { id: 'jg07', name: '果奇壁挂式厨房垃圾桶家用橱柜门挂式厨余垃圾筒折叠带盖收纳桶', img: ecMain(6), shop: '果奇旗舰店', complete: true, price: 25.8, salesPrev: 640, salesToday: 1500, match: [], time: '2026-10-29 09:12:44', link: 'https://detail.tmall.com/item.htm?id=809971029613&template=ML20260813-01' },
+  ], created: '2026-09-30 10:22:41', time: '2026-10-29 09:12:44', link: 'https://detail.tmall.com/item.htm?id=809971029612&template=ML20260813-01' },
+  { id: 'jg07', name: '果奇壁挂式厨房垃圾桶家用橱柜门挂式厨余垃圾筒折叠带盖收纳桶', img: ecMain(6), shop: '果奇旗舰店', complete: true, price: 25.8, salesPrev: 640, salesToday: 1500, match: [], created: '2026-10-03 15:36:08', time: '2026-10-29 09:12:44', link: 'https://detail.tmall.com/item.htm?id=809971029613&template=ML20260813-01' },
   { id: 'jg08', name: '果奇密封罐食品级塑料储物罐五谷杂粮收纳盒厨房干货咖啡豆保存罐', img: ecMain(7), shop: '果奇旗舰店', complete: false, price: 19.9, salesPrev: 410, salesToday: 840, match: [
     { img: ecMain(4), plat: '视频号', shop: '暖光照明工厂店', title: '智能感应夜灯人体感应小夜灯卧室床头起夜灯', goodsId: 'SP-10764004', series: 'ZH-YD-0315', fuse: 82.1, sku: 69.4 },
-  ], time: '2026-10-29 09:12:44', link: 'https://detail.tmall.com/item.htm?id=809971029614&template=ML20260813-01' },
+  ], created: '2026-10-06 19:51:23', time: '2026-10-29 09:12:44', link: 'https://detail.tmall.com/item.htm?id=809971029614&template=ML20260813-01' },
   { id: 'jg09', name: '爱摩尼轻奢浴室地垫吸水速干卫生间门口防滑脚垫家用厕所卫浴地毯', img: ecMain(8), shop: '爱摩尼旗舰店', complete: true, price: 29.9, salesPrev: 900, salesToday: 3000, match: [
     { img: ecMain(5), plat: '视频号', shop: '朵拉优选日用', title: '【秋冬养护】玻尿酸补水修护精华液 30ml 保湿面部 serum', goodsId: 'SP-10765005', series: 'ZH-JHS-0928', fuse: 79.8, sku: 66.7 },
-  ], time: '2026-10-29 08:57:03', link: 'https://detail.tmall.com/item.htm?id=809971029615&template=ML20260813-01' },
-  { id: 'jg10', name: '爱摩尼马桶刷无死角家用洗厕所神器壁挂式洁厕刷套装卫生间清洁刷', img: ecMain(9), shop: '爱摩尼旗舰店', complete: true, price: 15.8, salesPrev: 520, salesToday: 1500, match: [], time: '2026-10-29 08:57:03', link: 'https://detail.tmall.com/item.htm?id=809971029616&template=ML20260813-01' },
+  ], created: '2026-09-27 13:14:56', time: '2026-10-29 08:57:03', link: 'https://detail.tmall.com/item.htm?id=809971029615&template=ML20260813-01' },
+  { id: 'jg10', name: '爱摩尼马桶刷无死角家用洗厕所神器壁挂式洁厕刷套装卫生间清洁刷', img: ecMain(9), shop: '爱摩尼旗舰店', complete: true, price: 15.8, salesPrev: 520, salesToday: 1500, match: [], created: '2026-10-02 09:38:12', time: '2026-10-29 08:57:03', link: 'https://detail.tmall.com/item.htm?id=809971029616&template=ML20260813-01' },
   { id: 'jg11', name: '爱摩尼淋浴花洒软管防爆加厚热水器出水管子卫生间洗澡莲蓬头配件', img: ecMain(10), shop: '爱摩尼旗舰店', complete: false, price: 12.5, salesPrev: 230, salesToday: 580, match: [
     { img: ecMain(3), plat: '视频号', shop: '朵拉优选日用', title: '叶黄素艾草蒸汽眼罩 20贴 缓解眼疲劳热敷', goodsId: 'SP-10763003', series: 'ZH-YZ-0420', fuse: 68.5, sku: 55.2 },
-  ], time: '2026-10-29 08:57:03', link: 'https://detail.tmall.com/item.htm?id=809971029617&template=ML20260813-01' },
+  ], created: '2026-09-24 17:29:34', time: '2026-10-29 08:57:03', link: 'https://detail.tmall.com/item.htm?id=809971029617&template=ML20260813-01' },
 ];
 const jdGoodsEmpty = { name: '', shop: '', from: '', to: '', gmin: '', gmax: '', complete: '全部' };
 const jdGoodsFilter = ref({ ...jdGoodsEmpty });
 const jdGoodsApplied = ref({ ...jdGoodsEmpty });
-/* 售价 / 销量涨幅 单列排序：三态循环（降 → 升 → 取消），单列激活 */
-const jdGoodsSortKey = ref<'price' | 'growth' | ''>('');
-const jdGoodsSortDir = ref<'none' | 'asc' | 'desc'>('none');
-const onJdGoodsSort = (k: 'price' | 'growth') => {
-  if (jdGoodsSortKey.value !== k) { jdGoodsSortKey.value = k; jdGoodsSortDir.value = 'desc'; }
-  else if (jdGoodsSortDir.value === 'desc') jdGoodsSortDir.value = 'asc';
-  else if (jdGoodsSortDir.value === 'asc') { jdGoodsSortKey.value = ''; jdGoodsSortDir.value = 'none'; }
-  else jdGoodsSortDir.value = 'desc';
+/* 组合排序：售价 / 销量涨幅 / 首次创建 / 最近更新 四键各自独立三态（降 → 升 → 取消），多键同时激活时按优先级叠加比较 */
+type JdSortField = 'price' | 'growth' | 'created' | 'updated';
+const JD_SORT_PRIORITY: JdSortField[] = ['price', 'growth', 'created', 'updated'];
+const jdSort = ref<Record<JdSortField, 'none' | 'asc' | 'desc'>>({ price: 'none', growth: 'none', created: 'none', updated: 'none' });
+const onJdSort = (k: JdSortField) => {
+  const cur = jdSort.value[k];
+  jdSort.value = { ...jdSort.value, [k]: cur === 'none' ? 'desc' : cur === 'desc' ? 'asc' : 'none' };
 };
-const jdGoodsSortState = (k: string) => (jdGoodsSortKey.value === k ? jdGoodsSortDir.value : 'none');
+const jdSortVal = (r: JdGoodsRow, k: JdSortField): number | string => (k === 'price' ? r.price : k === 'growth' ? jdGrowth(r) : k === 'created' ? r.created : r.time);
 const jdGoodsList = computed(() => {
   const arr = jdGoodsRows.filter((r) => {
     if (jdGoodsApplied.value.name && !r.name.includes(jdGoodsApplied.value.name)) return false;
     if (jdGoodsApplied.value.shop && !r.shop.includes(jdGoodsApplied.value.shop)) return false;
-    if (jdGoodsBlockedShops.value.includes(r.shop)) return false;
     if (jdGoodsApplied.value.from && r.time.slice(0, 10) < jdGoodsApplied.value.from) return false;
     if (jdGoodsApplied.value.to && r.time.slice(0, 10) > jdGoodsApplied.value.to) return false;
     if (jdGoodsApplied.value.gmin && jdGrowth(r) < Number(jdGoodsApplied.value.gmin)) return false;
@@ -606,9 +672,17 @@ const jdGoodsList = computed(() => {
     if (jdGoodsApplied.value.complete === '未完善' && r.complete) return false;
     return true;
   });
-  if (jdGoodsSortKey.value && jdGoodsSortDir.value !== 'none') {
-    const dir = jdGoodsSortDir.value === 'asc' ? 1 : -1;
-    arr.sort((a, b) => (jdGoodsSortKey.value === 'growth' ? jdGrowth(a) - jdGrowth(b) : a.price - b.price) * dir);
+  const act = JD_SORT_PRIORITY.filter((k) => jdSort.value[k] !== 'none');
+  if (act.length) {
+    arr.sort((a, b) => {
+      for (const k of act) {
+        const va = jdSortVal(a, k);
+        const vb = jdSortVal(b, k);
+        const d = (typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))) * (jdSort.value[k] === 'asc' ? 1 : -1);
+        if (d) return d;
+      }
+      return 0;
+    });
   }
   return arr;
 });
@@ -622,59 +696,7 @@ const jdGoodsApply = () => { jdGoodsApplied.value = { ...jdGoodsFilter.value }; 
 const jdGoodsReset = () => {
   jdGoodsFilter.value = { ...jdGoodsEmpty };
   jdGoodsApplied.value = { ...jdGoodsEmpty };
-  jdGoodsBlockedShops.value = [];
 };
-
-/* 屏蔽店铺：在筛选区提供店铺多选入口，选中店铺从当前商品列表排除 */
-const jdGoodsBlockedShops = ref<string[]>([]);
-const jdGoodsShopOpts = computed(() => Array.from(new Set(jdGoodsRows.map((r) => r.shop))).sort());
-const toggleBlockShop = (shop: string) => {
-  jdGoodsBlockedShops.value = jdGoodsBlockedShops.value.includes(shop)
-    ? jdGoodsBlockedShops.value.filter((s) => s !== shop)
-    : [...jdGoodsBlockedShops.value, shop];
-};
-const jdShopBlockOpen = ref(false);
-const shopBlockRef = ref<HTMLDivElement | null>(null);
-const shopBlockMenuRef = ref<HTMLDivElement | null>(null);
-const shopBlockPos = ref<{ top: number; left: number; width: number; up: boolean } | null>(null);
-const updateShopBlockPos = () => {
-  const el = shopBlockRef.value;
-  if (!el) return;
-  const r = el.getBoundingClientRect();
-  const rows = jdGoodsShopOpts.value.length;
-  const contentH = rows * 33 + 52 + 12;
-  const spaceBelow = window.innerHeight - r.bottom - 6;
-  const spaceAbove = r.top - 6;
-  const up = contentH > spaceBelow && spaceAbove > spaceBelow;
-  shopBlockPos.value = { top: up ? r.top - 6 : r.bottom + 6, left: r.left, width: Math.max(r.width, 160), up };
-};
-const onShopBlockDocDown = (e: MouseEvent) => {
-  const t = e.target as Node;
-  if (shopBlockRef.value?.contains(t) || shopBlockMenuRef.value?.contains(t)) return;
-  jdShopBlockOpen.value = false;
-};
-const shopBlockMenuStyle = computed<CSSProperties>(() => (shopBlockPos.value
-  ? {
-      position: 'fixed',
-      top: `${shopBlockPos.value.top}px`,
-      left: `${shopBlockPos.value.left}px`,
-      minWidth: `${shopBlockPos.value.width}px`,
-      zIndex: 4100,
-      transform: shopBlockPos.value.up ? 'translateY(-100%)' : undefined,
-    }
-  : { position: 'fixed', visibility: 'hidden' }));
-watch(jdShopBlockOpen, (v) => {
-  if (!v) { shopBlockPos.value = null; return; }
-  requestAnimationFrame(updateShopBlockPos);
-  window.addEventListener('resize', updateShopBlockPos);
-  window.addEventListener('scroll', updateShopBlockPos, true);
-  document.addEventListener('mousedown', onShopBlockDocDown);
-}, { flush: 'post' });
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', updateShopBlockPos);
-  window.removeEventListener('scroll', updateShopBlockPos, true);
-  document.removeEventListener('mousedown', onShopBlockDocDown);
-});
 
 /* 任务行「店铺商品」：切到店铺商品子 tab 并按该店过滤 */
 const jdViewGoods = (r: JdTaskRow) => {
@@ -912,54 +934,83 @@ const goApp = inject<(key: string) => void>('goApp');
         <template v-if="jdSub === 'task'">
           <div class="sg-filter">
             <div class="sg-grid">
-              <template v-if="!jdTaskFold">
-                <div class="sg-field">
-                  <label>竞店名称</label>
-                  <input class="sg-input" placeholder="请输入竞店名称" :value="jdTaskFilter.name" @input="jdTaskFilter = { ...jdTaskFilter, name: ($event.target as HTMLInputElement).value }" />
-                </div>
-                <div class="sg-field">
-                  <label>创建人</label>
-                  <input class="sg-input" placeholder="请输入创建人" :value="jdTaskFilter.creator" @input="jdTaskFilter = { ...jdTaskFilter, creator: ($event.target as HTMLInputElement).value }" />
-                </div>
-                <div class="sg-field">
-                  <label>创建时间</label>
-                  <DateRangePicker v-model:from="jdTaskFilter.from" v-model:to="jdTaskFilter.to" placeholder="请选择日期范围" />
-                </div>
-              </template>
-              <div class="sg-actions">
-                <button type="button" class="mk-jd-fold" @click="jdTaskFold = !jdTaskFold">{{ jdTaskFold ? '展开' : '收起' }}<svg :class="{ up: !jdTaskFold }" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
-                <button class="sg-btn primary" @click="openJdCreate">创建任务</button>
+              <div class="sg-field">
+                <label>竞店名称</label>
+                <input class="sg-input" placeholder="请输入竞店名称" :value="jdTaskFilter.name" @input="jdTaskFilter = { ...jdTaskFilter, name: ($event.target as HTMLInputElement).value }" />
+              </div>
+              <div class="sg-field">
+                <label>创建人</label>
+                <input class="sg-input" placeholder="请输入创建人" :value="jdTaskFilter.creator" @input="jdTaskFilter = { ...jdTaskFilter, creator: ($event.target as HTMLInputElement).value }" />
+              </div>
+              <div class="sg-field">
+                <label>创建时间</label>
+                <DateRangePicker v-model:from="jdTaskFilter.from" v-model:to="jdTaskFilter.to" placeholder="请选择日期范围" />
+              </div>
+              <div class="sg-field">
+                <label>可见成员</label>
+                <span class="sg-inputwrap">
+                  <input class="sg-input" placeholder="请输入可见成员" :value="jdTaskFilter.member" @input="jdTaskFilter = { ...jdTaskFilter, member: ($event.target as HTMLInputElement).value }" />
+                  <button v-if="jdTaskFilter.member" type="button" class="sg-clear" title="清除" @click="jdTaskFilter = { ...jdTaskFilter, member: '' }; jdTaskApply()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" /><path d="m9 9 6 6M15 9l-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" /></svg>
+                  </button>
+                </span>
+              </div>
+              <!-- 操作按钮统一右置：重置/查询/批量操作 均落创建任务左侧 -->
+              <div class="sg-actions mk-jd-acts">
                 <button class="sg-btn" @click="jdTaskReset">重置</button>
                 <button class="sg-btn primary" @click="jdTaskApply">查询</button>
+                <span ref="jdBatchBoxRef" class="mk-jd-batchwrap">
+                  <button class="sg-btn" @click="jdBatchOpen = !jdBatchOpen">
+                    批量操作
+                    <svg class="mk-jd-batcharrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 L6 8 L9.5 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                  <!-- 合并下拉气泡：两动作各带可执行条数（具体次数在此展示） -->
+                  <div v-if="jdBatchOpen" class="mk-jd-batchpop">
+                    <button type="button" class="mk-jd-batchitem" :disabled="!jdDelRows.length" @click="jdBatchOpen = false; jdBatchDelete()">批量删除{{ jdDelRows.length ? `（${jdDelRows.length}）` : '' }}</button>
+                    <button type="button" class="mk-jd-batchitem" :disabled="!jdUnfollowRows.length" @click="jdBatchOpen = false; jdBatchUnfollow()">批量取关{{ jdUnfollowRows.length ? `（${jdUnfollowRows.length}）` : '' }}</button>
+                  </div>
+                </span>
+                <button class="sg-btn primary" @click="openJdCreate">创建任务</button>
               </div>
             </div>
           </div>
 
           <div class="sg-card">
             <div :style="{ overflow: 'auto' }">
-              <!-- 竞店任务表：监控商品数蓝数；操作＝店铺商品（切到商品 tab 并按该店过滤）·编辑·删除任务（红） -->
+              <!-- 竞店任务表：监控商品数蓝数；可见成员列；操作竖排＝创建人店铺商品/编辑/删除任务，非创建人可见成员店铺商品/取消关注 -->
               <table class="sg-table mk-table mk-jd-table">
                 <thead>
                   <tr>
-                    <th :style="{ width: '4%' }"><input type="checkbox" /></th>
-                    <th :style="{ width: '28%' }">竞店名称</th>
-                    <th :style="{ width: '18%' }">监控商品数</th>
-                    <th :style="{ width: '15%' }">创建人</th>
-                    <th :style="{ width: '23%' }">创建时间</th>
-                    <th :style="{ width: '12%' }">操作</th>
+                    <th :style="{ width: '4%' }"><input type="checkbox" :checked="jdAllOn" @change="toggleJdAll" /></th>
+                    <th :style="{ width: '24%' }">竞店名称</th>
+                    <th :style="{ width: '12%' }">监控商品数</th>
+                    <th :style="{ width: '26%' }">可见成员</th>
+                    <th :style="{ width: '20%' }">创建人/创建时间</th>
+                    <th :style="{ width: '14%' }">操作</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="r in jdTaskList" :key="r.id">
-                    <td><input type="checkbox" /></td>
+                    <td><input type="checkbox" :checked="jdChecked.includes(r.id)" @change="toggleJdCheck(r.id)" /></td>
                     <td :title="r.name">{{ r.name }}</td>
                     <td><span class="mk-jd-count">{{ r.count }}</span></td>
-                    <td>{{ r.creator }}</td>
-                    <td>{{ r.time }}</td>
+                    <td>
+                      <div class="mk-jd-members" :title="r.members.join('、')">
+                        <span v-for="m in r.members.slice(0, MEMBER_MAX)" :key="m" class="mk-jd-member">{{ m }}</span>
+                        <span v-if="r.members.length > MEMBER_MAX" class="mk-jd-member more">+{{ r.members.length - MEMBER_MAX }}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div>{{ r.creator }}</div>
+                      <div class="mk-ct-t">{{ r.time }}</div>
+                    </td>
                     <td class="actions-col">
                       <a href="#" @click.prevent="jdViewGoods(r)">店铺商品</a>
-                      <a href="#" @click.prevent="pushToast('编辑：演示环境暂不可用')">编辑</a>
-                      <a href="#" class="danger" @click.prevent="jdDeleteTask(r)">删除任务</a>
+                      <template v-if="r.creator === CUR_USER">
+                        <a href="#" @click.prevent="pushToast('编辑：演示环境暂不可用')">编辑</a>
+                        <a href="#" class="danger" @click.prevent="jdDeleteTask(r)">删除任务</a>
+                      </template>
+                      <a v-else-if="r.members.includes(CUR_USER)" href="#" @click.prevent="jdUnfollow(r)">取消关注</a>
                     </td>
                   </tr>
                 </tbody>
@@ -1019,27 +1070,6 @@ const goApp = inject<(key: string) => void>('goApp');
                 <BubbleSelect class-name="sg-select" :value="jdGoodsFilter.complete" :options="['全部', '已完善', '未完善']" @change="(v) => jdGoodsFilter = { ...jdGoodsFilter, complete: v }" />
               </div>
               <div class="sg-actions">
-                <div ref="shopBlockRef" class="mk-shop-block">
-                  <button type="button" class="mk-shop-block-btn" :class="{ active: jdGoodsBlockedShops.length > 0 }" title="屏蔽店铺" @click="jdShopBlockOpen = !jdShopBlockOpen">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      <path d="M1 1l22 22" />
-                    </svg>
-                    <span v-if="jdGoodsBlockedShops.length" class="mk-shop-block-count">{{ jdGoodsBlockedShops.length }}</span>
-                  </button>
-                  <Teleport to="body">
-                    <div v-if="jdShopBlockOpen" ref="shopBlockMenuRef" class="msel-menu mk-shop-block-menu" :style="shopBlockMenuStyle" @click.stop>
-                      <div class="msel-head">
-                        <span class="msel-head-btn" @click="jdGoodsBlockedShops = [...jdGoodsShopOpts]">全选</span>
-                        <span class="msel-head-btn" @click="jdGoodsBlockedShops = []">清空</span>
-                      </div>
-                      <div v-for="shop in jdGoodsShopOpts" :key="shop" class="msel-opt" :class="{ on: jdGoodsBlockedShops.includes(shop) }" @click="toggleBlockShop(shop)">
-                        <span class="msel-check">{{ jdGoodsBlockedShops.includes(shop) ? '✓' : '' }}</span>
-                        <span class="msel-label">{{ shop }}</span>
-                      </div>
-                    </div>
-                  </Teleport>
-                </div>
                 <button class="sg-btn" disabled>一键匹配</button>
                 <button class="sg-btn" @click="jdGoodsReset">重置</button>
                 <button class="sg-btn primary" @click="jdGoodsApply">查询</button>
@@ -1056,10 +1086,17 @@ const goApp = inject<(key: string) => void>('goApp');
                     <th :style="{ width: '4%' }"><input type="checkbox" /></th>
                     <th :style="{ width: '30%' }">商品信息</th>
                     <th :style="{ width: '8%' }">是否完善</th>
-                    <SortTh label="售价" width="10%" :state="jdGoodsSortState('price')" @sort="onJdGoodsSort('price')" />
-                    <SortTh label="销量涨幅" width="11%" tip="前一日 → 当日销量，下方为两日涨量" :state="jdGoodsSortState('growth')" @sort="onJdGoodsSort('growth')" />
+                    <SortTh label="售价" width="10%" :state="jdSort.price" @sort="onJdSort('price')" />
+                    <SortTh label="销量涨幅" width="11%" tip="前日 → 昨日销量，下方为两日涨量" :state="jdSort.growth" @sort="onJdSort('growth')" />
                     <th :style="{ width: '10%' }">内部匹配</th>
-                    <th :style="{ width: '17%' }">更新时间</th>
+                    <!-- 创建/更新时间：表头两档排序入口（首次创建/最近更新独立升降序，可组合），单元格两行标签值 -->
+                    <th :style="{ width: '17%' }">
+                      <div class="mk-time-head">
+                        <span class="mk-time-head-t">创建/更新时间</span>
+                        <SortTh as="span" label="首次创建" :state="jdSort.created" @sort="onJdSort('created')" />
+                        <SortTh as="span" label="最近更新" :state="jdSort.updated" @sort="onJdSort('updated')" />
+                      </div>
+                    </th>
                     <th :style="{ width: '10%' }">操作</th>
                   </tr>
                 </thead>
@@ -1070,12 +1107,12 @@ const goApp = inject<(key: string) => void>('goApp');
                       <div class="sg-goods">
                         <img class="sg-thumb" :src="r.img" alt="" />
                         <div class="sg-ginfo">
-                          <div class="sg-gtitle mk-gtitle"><Ellipsis :text="r.name" /></div>
-                          <div class="ib-meta">{{ r.shop }}</div>
-                          <div v-if="r.link" class="mk-link-row">
-                            <span class="mk-link-label">竞品链接：</span>
-                            <a class="mk-link" :href="r.link" target="_blank" rel="noopener noreferrer">{{ r.link }}</a>
+                          <!-- 竞品链接合并进标题：标题即超链，悬浮主色＋下划线；无链接行保持纯文本 -->
+                          <div class="sg-gtitle mk-gtitle">
+                            <a v-if="r.link" class="mk-gtitle-link" :href="r.link" target="_blank" rel="noopener noreferrer"><Ellipsis :text="r.name" /></a>
+                            <Ellipsis v-else :text="r.name" />
                           </div>
+                          <div class="ib-meta">{{ r.shop }}</div>
                         </div>
                       </div>
                     </td>
@@ -1085,11 +1122,11 @@ const goApp = inject<(key: string) => void>('goApp');
                       <div class="mk-sales">
                         <div class="mk-sales-row">
                           <span class="mk-sales-label">前日</span>
-                          <span class="mk-sales-value">{{ fmtSales(r.salesPrev) }}</span>
+                          <span class="mk-sales-value">{{ fmtSalesPlus(r.salesPrev) }}</span>
                         </div>
                         <div class="mk-sales-row">
-                          <span class="mk-sales-label">当日</span>
-                          <span class="mk-sales-value mk-sales-now">{{ fmtSales(r.salesToday) }}</span>
+                          <span class="mk-sales-label">昨日</span>
+                          <span class="mk-sales-value mk-sales-now">{{ fmtSalesPlus(r.salesToday) }}</span>
                         </div>
                         <div class="mk-sales-row">
                           <span class="mk-sales-label">涨幅</span>
@@ -1103,7 +1140,12 @@ const goApp = inject<(key: string) => void>('goApp');
                       <span v-if="r.match.length > 0" class="mk-hits">命中：{{ r.match.length }}</span>
                       <span v-else class="mk-nomatch">无命中</span>
                     </td>
-                    <td>{{ r.time }}</td>
+                    <td>
+                      <div class="mk-time">
+                        <div class="mk-time-row"><span class="mk-time-label">首次创建</span><span class="mk-time-value">{{ r.created }}</span></div>
+                        <div class="mk-time-row"><span class="mk-time-label">最近更新</span><span class="mk-time-value">{{ r.time }}</span></div>
+                      </div>
+                    </td>
                     <td class="actions-col">
                       <template v-if="r.complete">
                         <a href="#" @click.prevent="pushToast('商品详情：演示环境暂不可用')">详情</a>

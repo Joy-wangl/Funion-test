@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /* ---------- 售后列表（品控-线上）：逐单售后单明细（查询条件 + 明细表） ---------- */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
-  AFTER_TYPES, AFTER_PLATFORMS, EVIDENCE_START, EVIDENCE_END, afterJumpSeed, scanAfterOrders, sliceAfterOrders, onlineSeries, onlineSeriesOfCode, onlineSessionsOf, patchOnlineSession, hitSubDepts, subsOfType,
-  shopGoodOfCode, shopGoodSkus, type AfterScan, type AfterOrderRow, type ShopGood,
+  AFTER_TYPES, AFTER_PLATFORMS, AFTER_SRC_OPTS, EVIDENCE_START, EVIDENCE_END, afterJumpSeed, scanAfterOrders, sliceAfterOrders, onlineSeries, onlineSeriesOfCode, onlineSessionsOf, patchOnlineSession, hitSubDepts, subsOfType,
+  shopGoodOfCode, shopGoodSkus, type AfterScan, type AfterOrderRow, type AfterSrc, type ShopGood,
 } from './qcOnlineData';
-import { DEPT_COLOR, PROBLEM_TYPE_COLOR, QC_PROBLEM_TYPES, QC_DEPTS, type DateRange, type RangeKey, type QcCenterSeries } from './qcCenterData';
+import { DEPT_COLOR, PROBLEM_TYPE_COLOR, QC_PROBLEM_TYPES, type DateRange, type RangeKey } from './qcCenterData';
 import { SHOP_NAME, type ChatHit, type ChatMessage, type ChatSession } from './data';
 import { qcGet } from './qcApi';
 import PlatLogo from './PlatLogo.vue';
@@ -13,16 +13,16 @@ import Modal from '../../components/Modal.vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import ChatFullModal from './ChatFullModal.vue';
 import PieChart from './PieChart.vue';
-import QcSectionHead from './QcSectionHead.vue';
 import QcRangeToggle from './QcRangeToggle.vue';
 import QcDateRangePicker from './QcDateRangePicker.vue';
 import QcSeriesDrawer from './QcSeriesDrawer.vue';
 import QcTypeShuttle from './QcTypeShuttle.vue';
 
-const ALL = { type: '全部类型', platform: '全部平台', sess: '全部', silent: '全部' };
+const ALL = { type: '全部类型', platform: '全部平台', sess: '全部', silent: '全部', tagged: '全部' };
 const SILENT_OPTS = ['全部', '静默售后', '非静默售后'];
+const TAGGED_OPTS = ['全部', '已打标', '未打标'];
 const GO_DEFAULT = '全部组别 / 全部运维';
-const blank = () => ({ go: GO_DEFAULT, type: ALL.type, platform: ALL.platform, sess: ALL.sess, silent: ALL.silent, ptype: null as string | null, sub: null as string | null, dept: '全部部门', from: '', to: '', kw: '' });
+const blank = () => ({ go: GO_DEFAULT, type: ALL.type, platform: ALL.platform, sess: ALL.sess, silent: ALL.silent, tagged: ALL.tagged, agent: '', ptype: null as string | null, sub: null as string | null, src: '全部' as AfterSrc, dept: '全部部门', from: '', to: '', kw: '' });
 const applied = ref(blank());
 
 /* 问题大类占比下钻态：null＝大类视图，值＝当前下钻的问题大类（与监控列表/评价列表同交互） */
@@ -43,16 +43,16 @@ const backToOv = () => {
   tier.value = 'ov';
 };
 
-/* 二级列表页查询条件（按列表列内容配置）：单号/编码关键词、平台、售后类型、问题类型、问题小类（随类型级联）、申请时间、是否静默售后；查询/重置同排右对齐。
+/* 二级列表页查询条件（按列表列内容配置）：单号/编码关键词、平台、售后类型、问题类型、问题小类（随类型级联）、申请时间、是否静默售后、接待客服、是否有客服打标；查询/重置同排右对齐。
    草稿态独立于生效条件：概览入口代入的维度（大类/部门/组别运维）不被查询/重置覆盖 */
-const blankDraft = () => ({ kw: '', platform: ALL.platform, type: ALL.type, ptype: null as string | null, sub: null as string | null, sess: ALL.sess, silent: ALL.silent, from: '', to: '' });
+const blankDraft = () => ({ kw: '', agent: '', platform: ALL.platform, type: ALL.type, ptype: null as string | null, sub: null as string | null, sess: ALL.sess, silent: ALL.silent, tagged: ALL.tagged, from: '', to: '' });
 const draft = ref(blankDraft());
 const syncDraft = () => {
   const a = applied.value;
-  draft.value = { kw: a.kw, platform: a.platform, type: a.type, ptype: a.ptype, sub: a.sub, sess: a.sess, silent: a.silent, from: a.from, to: a.to };
+  draft.value = { kw: a.kw, agent: a.agent, platform: a.platform, type: a.type, ptype: a.ptype, sub: a.sub, sess: a.sess, silent: a.silent, tagged: a.tagged, from: a.from, to: a.to };
 };
 const onAsQuery = () => {
-  applied.value = { ...applied.value, kw: draft.value.kw.trim(), platform: draft.value.platform, type: draft.value.type, ptype: draft.value.ptype, sub: draft.value.sub, sess: draft.value.sess, silent: draft.value.silent, from: draft.value.from, to: draft.value.to };
+  applied.value = { ...applied.value, kw: draft.value.kw.trim(), agent: draft.value.agent.trim(), platform: draft.value.platform, type: draft.value.type, ptype: draft.value.ptype, sub: draft.value.sub, sess: draft.value.sess, silent: draft.value.silent, tagged: draft.value.tagged, from: draft.value.from, to: draft.value.to };
 };
 const onAsReset = () => { draft.value = blankDraft(); onAsQuery(); };
 
@@ -69,7 +69,7 @@ watch(afterJumpSeed, (s) => {
 const toQuery = (f: ReturnType<typeof blank>) => {
   const [g, o] = f.go.split(' / ');
   /* 状态/关键词筛选已下线，但查询口径仍需显式传「全部状态」/空串，否则 matchAfter 会按未定义状态过滤掉全部售后单 */
-  return { group: g, operator: o, type: f.type, platform: f.platform, status: '全部状态', kw: f.kw, sess: f.sess, silent: f.silent, ptype: f.ptype, sub: f.sub, dept: f.dept, from: f.from, to: f.to };
+  return { group: g, operator: o, type: f.type, platform: f.platform, status: '全部状态', kw: f.kw, agent: f.agent, sess: f.sess, silent: f.silent, tagged: f.tagged, ptype: f.ptype, sub: f.sub, src: f.src, dept: f.dept, from: f.from, to: f.to };
 };
 
 /* 查询生效时全量扫描一次：累计命中数 / 小类计数 / 每系列命中数，分页切片再回生成取行 */
@@ -134,47 +134,29 @@ const afterWindow = (range: RangeKey, custom: DateRange): [string, string] => {
 };
 const ovRange = ref<RangeKey>('custom');
 const ovCustom = ref<DateRange>({ ...AFTER_FULL_RANGE });
-/* 概览头部平台切换（下拉 BubbleSelect，与其它模块一致）：只滤概览四卡与其钻取入口；占比带/右列各有独立平台口径 */
+/* 页头共用查询条件（时间档＋平台）：概览五卡/原因分析/趋势/饼同读 ovScan 一份口径；切筛选清下钻态。
+   责任部门下拉已按用户指令删除（2026-11-10），部门维度仅保留责任部门占比卡与其列表钻取 */
 const ovPlat = ref<'全部平台' | (typeof AFTER_PLATFORMS)[number]>('全部平台');
 const OV_PLAT_OPTS: ('全部平台' | (typeof AFTER_PLATFORMS)[number])[] = ['全部平台', ...AFTER_PLATFORMS];
-const onOvPlat = (v: string) => { ovPlat.value = v as '全部平台' | (typeof AFTER_PLATFORMS)[number]; };
-const catRange = ref<RangeKey>('custom');
-const catCustom = ref<DateRange>({ ...AFTER_FULL_RANGE });
-const catPlat = ref('全部平台');
-const catDept = ref('全部');
-const CAT_PLAT_OPTS = OV_PLAT_OPTS;
-const CAT_DEPT_OPTS = ['全部', ...QC_DEPTS];
-const onCatPlat = (v: string) => { catPlat.value = v; asDetail.value = null; };
-const onCatDept = (v: string) => { catDept.value = v; asDetail.value = null; };
+const onOvPlat = (v: string) => { ovPlat.value = v as '全部平台' | (typeof AFTER_PLATFORMS)[number]; asDetail.value = null; };
 const ovScan = computed(() => {
   const [from, to] = afterWindow(ovRange.value, ovCustom.value);
-  return scanAfterOrders(toQuery({ ...applied.value, platform: ovPlat.value, from, to }));
-});
-const catScan = computed(() => {
-  const [from, to] = afterWindow(catRange.value, catCustom.value);
-  return scanAfterOrders(toQuery({ ...applied.value, platform: catPlat.value, from, to }));
+  return scanAfterOrders(toQuery({ ...applied.value, platform: ovPlat.value, dept: '全部部门', from, to }));
 });
 const OV_PLAT_COLORS: Record<string, string> = {
   天猫: '#f2555f', 拼多多: '#ff9f43', 抖音: '#5b6472', 京东: '#4f7cff', 淘宝: '#9b6bff', 快手: '#2ec7a5',
 };
-const ov = computed(() => scan.value.ov);
+const ov = computed(() => ovScan.value.ov);
 const pctOf = (n: number) => (ovScan.value.total ? `${((n / ovScan.value.total) * 100).toFixed(1)}%` : '0.0%');
 const topType = computed(() => [...ovScan.value.ov.types].sort((a, b) => b.count - a.count)[0] ?? null);
 const topSub = computed(() => ovScan.value.ov.psubs[0] ?? null);
-/* 问题大类占比卡：色点＋单量＋占比（占各大类命中合计），顺序同数据总览；责任部门筛选时由小类回卷大类 */
-const catSubs = computed(() => (catDept.value === '全部'
-  ? catScan.value.ov.psubs
-  : catScan.value.ov.psubs.filter((p) => hitSubDepts(p.label).includes(catDept.value))));
-const catCats = computed(() => {
-  if (catDept.value === '全部') return catScan.value.ov.pcats;
-  const m = new Map<string, number>();
-  for (const p of catSubs.value) {
-    const t = QC_PROBLEM_TYPES.find((x) => subsOfType(x).includes(p.label));
-    if (t) m.set(t, (m.get(t) ?? 0) + p.count);
-  }
-  return [...m.entries()].map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count || QC_PROBLEM_TYPES.indexOf(a.label) - QC_PROBLEM_TYPES.indexOf(b.label));
-});
+/* 售后原因分析模块级数据来源条件（挂在模块标题右端，下钻态隐藏）：全部＝逐单去重（有客服标签取标签、否则取 AI 分析结果）、
+   客服标签＝仅客服打标过的售后单、售后原因分析＝AI 分析命中的问题类型；切来源清下钻态 */
+const asSrc = ref<AfterSrc>('全部');
+const onAsSrc = (v: string) => { asSrc.value = v as AfterSrc; asDetail.value = null; };
+/* 售后原因分析卡：色点＋单量＋占比（占各大类命中合计）；责任部门条件已在共用查询里落到 ovScan，此处直接取聚合结果 */
+const catSubs = computed(() => ovScan.value.ov.psubsBy[asSrc.value]);
+const catCats = computed(() => ovScan.value.ov.pcatsBy[asSrc.value]);
 const catTotal = computed(() => catCats.value.reduce((s, i) => s + i.count, 0));
 const catCards = computed(() => catCats.value.map((i) => ({
   label: i.label,
@@ -195,10 +177,11 @@ const subCards = computed(() => {
     color: SUB_COLORS[idx % SUB_COLORS.length],
   }));
 });
-/* 责任部门占比卡：小类命中数按其责任部门归集（共担小类各部门全计）；占比＝部门命中 ÷ 各部门命中合计 */
+/* 责任部门占比卡：小类命中数按其责任部门归集（共担小类各部门全计）；占比＝部门命中 ÷ 各部门命中合计。
+   不随售后原因分析的数据来源条件切换，恒按 AI 分析命中的小类归集 */
 const deptCards = computed(() => {
   const m = new Map<string, number>();
-  for (const p of catSubs.value) {
+  for (const p of ovScan.value.ov.psubs) {
     for (const d of hitSubDepts(p.label)) m.set(d, (m.get(d) ?? 0) + p.count);
   }
   const sum = [...m.values()].reduce((s, n) => s + n, 0);
@@ -211,14 +194,25 @@ const deptCards = computed(() => {
       color: DEPT_COLOR[i.label] ?? '#98a0b3',
     }));
 });
-/* 售后趋势：总量 + 各售后类型分线（viewBox 100x100 铺满、non-scaling-stroke；统一 0–max 归一，线间可比） */
+/* 售后趋势：按类型＝总量＋各售后类型分线；按原因＝标准原因/其它分线（原「售后原因占比」看板并入此切换）。
+   viewBox 100x100 铺满、non-scaling-stroke；统一 0–max 归一，线间可比 */
 const TREND_TYPE_COLORS: Record<string, string> = { '退货退款/退款': '#f2555f', 换货: '#ff9f43', 补发: '#7c3aed' };
+const REASON_COLORS = ['#e5484d', '#f76b15', '#7c3aed', '#4f7cff', '#12a594', '#e93d82', '#d46b08', '#1f9d55', '#5b6472', '#ffb066'];
+const reasonColorOf = (label: string, i: number) => (label === '其它' ? '#98a0b3' : REASON_COLORS[i % REASON_COLORS.length]);
+const TREND_MODE_OPTS = [{ key: 'type', label: '按类型' }, { key: 'reason', label: '按原因' }] as const;
+const trendMode = ref<(typeof TREND_MODE_OPTS)[number]['key']>('type');
 const trendLabels = computed(() => ov.value.days.map((d) => d.label));
 const trendSeries = computed(() => {
   const labels = trendLabels.value;
-  const series: { key: string; label: string; color: string; counts: number[] }[] = [
-    { key: '__all', label: '全部', color: '#4f7cff', counts: ov.value.days.map((d) => d.count) },
-  ];
+  const series: { key: string; label: string; color: string; counts: number[] }[] = [];
+  if (trendMode.value === 'reason') {
+    ov.value.reasons.forEach((r, i) => {
+      const arr = ov.value.rdays[r.label] ?? [];
+      series.push({ key: `r:${r.label}`, label: r.label, color: reasonColorOf(r.label, i), counts: labels.map((lb) => arr.find((x) => x.label === lb)?.count ?? 0) });
+    });
+    return series;
+  }
+  series.push({ key: '__all', label: '全部', color: '#4f7cff', counts: ov.value.days.map((d) => d.count) });
   for (const t of AFTER_TYPES) {
     const arr = ov.value.tdays[t] ?? [];
     series.push({ key: t, label: t, color: TREND_TYPE_COLORS[t] ?? '#12a594', counts: labels.map((lb) => arr.find((x) => x.label === lb)?.count ?? 0) });
@@ -256,25 +250,28 @@ const dayAxis = computed(() => {
 const platPieItems = computed(() => ov.value.plats.map((p) => ({ label: p.label, value: p.count, color: OV_PLAT_COLORS[p.label] ?? '#4f7cff' })));
 
 /* 概览入口点入二级列表：代入对应维度条件（会话/类型/小类/大类/平台/申请日），小类回查所属大类供穿梭控件回显；
-   概览四卡入口另代入头部平台切换口径，保证钻取列表与卡面数字同口径 */
+   各入口统一叠加页头共用查询条件（平台＋责任部门），保证钻取列表与卡面数字同口径 */
 const ptypeOfSub = (s: string) => QC_PROBLEM_TYPES.find((t) => subsOfType(t).includes(s)) ?? null;
-const listAll = () => openList({ platform: ovPlat.value });
-const listSess = () => openList({ sess: '有会话', platform: ovPlat.value });
+const bdSeed = (extra: Partial<ReturnType<typeof blank>> = {}) => ({ platform: ovPlat.value, dept: '全部部门', ...extra });
+const listAll = () => openList(bdSeed());
+const listSess = () => openList(bdSeed({ sess: '有会话' }));
 /* 静默卡两数值各自下钻：静默＝无会话或会话晚于售后；非静默＝有聊天会话且会话时间早于售后单时间 */
-const listSilent = () => openList({ silent: '静默售后', platform: ovPlat.value });
-const listNonSilent = () => openList({ silent: '非静默售后', sess: '有会话', platform: ovPlat.value });
-const listTopType = () => { if (topType.value) openList({ type: topType.value.label, platform: ovPlat.value }); };
+const listSilent = () => openList(bdSeed({ silent: '静默售后' }));
+const listNonSilent = () => openList(bdSeed({ silent: '非静默售后', sess: '有会话' }));
+const listTopType = () => { if (topType.value) openList(bdSeed({ type: topType.value.label })); };
 const listTopSub = () => {
   const s = topSub.value;
   if (!s) return;
   const pt = ptypeOfSub(s.label);
-  openList(pt ? { ptype: pt, sub: s.label, platform: ovPlat.value } : { ptype: s.label, sub: null, platform: ovPlat.value });
+  openList(pt ? bdSeed({ ptype: pt, sub: s.label }) : bdSeed({ ptype: s.label, sub: null }));
 };
-const listCat = (label: string) => openList({ ptype: label, sub: null });
+/* 售后原因分析卡下钻：代入当前数据来源，保证列表命中集合与卡面单量闭合 */
+const listCat = (label: string) => openList(bdSeed({ ptype: label, sub: null, src: asSrc.value }));
+const listSub = (label: string) => openList(bdSeed({ ptype: asDetail.value, sub: label, src: asSrc.value }));
 /* 责任部门卡点击：代入责任部门条件进列表（展示该部门下关联问题小类的售后单），同评价列表部门卡交互 */
-const listDept = (label: string) => openList({ dept: label });
-const listPlat = (label: string) => openList({ platform: label });
-const listDay = (label: string) => openList({ from: label, to: label });
+const listDept = (label: string) => openList(bdSeed({ dept: label }));
+const listPlat = (label: string) => openList(bdSeed({ platform: label }));
+const listDay = (label: string) => openList(bdSeed({ from: label, to: label }));
 
 /* 关联会话：由会话发起的售后单数据层已挂 sessionId，操作列点开聊天记录全屏弹窗（与售后单抽屉同源回写） */
 const sessionModalId = ref<string | null>(null);
@@ -371,30 +368,6 @@ const prodInfoOf = (o: AfterOrderRow): AfterProdInfo => {
 const snapRow = ref<AfterOrderRow | null>(null);
 const snapInfo = computed(() => (snapRow.value ? prodInfoOf(snapRow.value) : null));
 
-/* ---------- 系列编码多值：一单可跨系列（按售后单尾号确定性追加 0-2 个系列），
-   悬浮系列芯片列出该系列旗下商品编码（series.codes，同监控列表关联ID口径） ---------- */
-interface RowSeries { name: string; codes: string[] }
-const rowSeriesCache = new Map<string, RowSeries[]>();
-const rowSeriesOf = (o: AfterOrderRow): RowSeries[] => {
-  const hit = rowSeriesCache.get(o.afterNo);
-  if (hit) return hit;
-  const list: RowSeries[] = [];
-  const push = (s: QcCenterSeries | null) => {
-    if (!s || list.some((x) => x.name === s.name)) return;
-    list.push({ name: s.name, codes: s.codes.map((c) => c.code) });
-  };
-  const prim = onlineSeriesOfCode(o.code);
-  push(prim);
-  if (prim) {
-    const all = onlineSeries();
-    const pi = Number(prim.seriesCode.slice(3)) - 1001;
-    const extra = Number(o.afterNo.slice(-5)) % 3;
-    for (let k = 1; k <= extra; k++) push(all[(pi + k * 37) % all.length] ?? null);
-  }
-  rowSeriesCache.set(o.afterNo, list);
-  return list;
-};
-
 /* 客服打标映射：sessionId → csTag（供 ChatFullModal 左栏只读展示，取当前页售后单） */
 const csTagMap = computed(() => {
   const map: Record<string, string> = {};
@@ -402,13 +375,51 @@ const csTagMap = computed(() => {
   return map;
 });
 
+/* 聊天图片列：关联会话中买家发送的图片消息（与气泡同源）；无会话/无图片＝空 */
+const sessImgsCache = new Map<string, string[]>();
+const sessImgsOf = (o: AfterOrderRow): string[] => {
+  const hit = sessImgsCache.get(o.afterNo);
+  if (hit) return hit;
+  let imgs: string[] = [];
+  if (o.sessionId) {
+    const s = onlineSeries().find((x) => x.seriesCode === o.seriesCode);
+    const sess = s ? onlineSessionsOf(s).find((x) => x.id === o.sessionId) : undefined;
+    imgs = sess ? sess.messages.filter((m) => m.img).map((m) => m.img as string) : [];
+  }
+  sessImgsCache.set(o.afterNo, imgs);
+  return imgs;
+};
+/* 聊天图片查看：全屏查看层（左大图＋右侧缩略列），滚轮/方向键/右列点击切换，ESC 关闭 */
+const imgsRow = ref<AfterOrderRow | null>(null);
+const imgIdx = ref(0);
+const imgList = computed(() => (imgsRow.value ? sessImgsOf(imgsRow.value) : []));
+const imgRailRef = ref<HTMLElement | null>(null);
+const openImgs = (o: AfterOrderRow) => { if (sessImgsOf(o).length) { imgsRow.value = o; imgIdx.value = 0; } };
+const closeImgs = () => { imgsRow.value = null; };
+const stepImg = (d: number) => { const n = imgList.value.length; if (n > 1) imgIdx.value = (imgIdx.value + d + n) % n; };
+const onImgWheel = (e: WheelEvent) => { e.preventDefault(); stepImg(e.deltaY > 0 ? 1 : -1); };
+const onImgKey = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') closeImgs();
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') stepImg(1);
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') stepImg(-1);
+};
+watch(imgsRow, (v) => {
+  if (v) window.addEventListener('keydown', onImgKey);
+  else window.removeEventListener('keydown', onImgKey);
+});
+watch(imgIdx, async () => {
+  await nextTick();
+  (imgRailRef.value?.querySelector('.qiv-rail-item.on') as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
+});
+onBeforeUnmount(() => window.removeEventListener('keydown', onImgKey));
+
 /* 导出会话内容：逐消息展平为行（带 BOM，Excel 可直接打开） */
 const ROLE_TEXT: Record<ChatMessage['role'], string> = { buyer: '买家', support: '人工客服', ai: 'AI 回复' };
 const exportSession = () => {
   const s = modalSessions.value.find((x) => x.id === sessionModalId.value);
   if (!s) return;
   const head = ['会话编号', '平台', '关联订单', '消息时间', '发送方', '消息内容'];
-  const body = s.messages.map((m) => [s.id, s.platform, s.orderId, m.time, ROLE_TEXT[m.role], m.text]);
+  const body = s.messages.map((m) => [s.id, s.platform, s.orderId, m.time, ROLE_TEXT[m.role], m.img ? '[图片]' : m.text]);
   const csv = [head, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
@@ -430,12 +441,17 @@ const exportSession = () => {
     <!-- 一级页面：售后概览看板（与列表同口径）；无命中时不展示（空态文案兜底）
          原排版形态：整宽指标卡带在上、占比拆解在左、趋势分布在右；三个维度各自成豆腐块、块间留间隔
          概览各入口可点：代入对应维度条件进入二级列表页 -->
-    <div v-if="tier === 'ov' && scan.total" class="qc-as-ov">
+    <!-- 页头标题行：左标题＋右共用查询条件（时间档＋平台），整块看板统一口径 -->
+    <div v-if="tier === 'ov'" class="qc-as-page-head">
+      <b class="qc-as-page-title">售后数据</b>
+      <div class="qc-as-page-tools">
+        <QcRangeToggle :value="ovRange" :custom="ovCustom" :on-change="(r: RangeKey) => (ovRange = r)" :on-custom="(d: DateRange) => (ovCustom = d)" />
+        <BubbleSelect class-name="sg-select" :value="ovPlat" :options="OV_PLAT_OPTS" @change="onOvPlat" />
+      </div>
+    </div>
+    <div v-if="tier === 'ov' && ovScan.total" class="qc-as-ov">
       <div class="qc-as-block">
-        <QcSectionHead title="售后概览" :range="ovRange" :custom="ovCustom" :on-range="(r: RangeKey) => (ovRange = r)" :on-custom="(d: DateRange) => (ovCustom = d)">
-          <!-- 平台切换：与其它模块一致的下拉（BubbleSelect），选项同问题大类占比卡平台下拉 -->
-          <BubbleSelect class-name="sg-select" :value="ovPlat" :options="OV_PLAT_OPTS" @change="onOvPlat" />
-        </QcSectionHead>
+        <div class="qc-as-box-h">售后概览</div>
         <div class="qc-flat-grid cols-5">
           <div class="flat-card clickable" title="点击查看售后列表" @click="listAll">
             <div class="k">售后单量</div>
@@ -454,13 +470,13 @@ const exportSession = () => {
             </div>
           </div>
           <!-- 静默售后卡：静默/非静默二分恒等于售后单量；两数值各自可点下钻；口径解释走 hover title，不落可见副标 -->
-          <div class="flat-card clickable" title="静默售后 = 发起售后前未先咨询：无关联会话，或会话进入时间晚于售后发起时间 · 点击查看静默售后单" @click="listSilent">
+          <div class="flat-card clickable" title="静默售后 = 无关联会话（无会话即无客服标签、无聊天记录） · 点击查看静默售后单" @click="listSilent">
             <div class="k">静默售后单量</div>
             <div class="v">
               {{ ovScan.ov.silent.toLocaleString() }}
               <span class="dept-pct">{{ pctOf(ovScan.ov.silent) }}</span>
             </div>
-            <div class="after-sess sess-row qc-as-drill-sub" title="非静默 = 有聊天会话且会话进入时间早于售后单时间（先咨询后发起） · 点击查看该部分售后单" @click.stop="listNonSilent">
+            <div class="after-sess sess-row qc-as-drill-sub" title="非静默 = 有聊天会话 · 点击查看该部分售后单" @click.stop="listNonSilent">
               <span>非静默售后单量 <b>{{ (ovScan.total - ovScan.ov.silent).toLocaleString() }}</b></span>
               <span title="非静默占比 = 非静默售后单量 ÷ 售后单量">{{ pctOf(ovScan.total - ovScan.ov.silent) }}</span>
             </div>
@@ -491,11 +507,10 @@ const exportSession = () => {
               </button>
               <b class="qc-detail-name">{{ asDetail }}</b>
             </template>
-            <template v-else>问题大类占比</template>
-            <div class="qc-as-box-tools">
-              <QcRangeToggle :value="catRange" :custom="catCustom" :on-change="(r: RangeKey) => (catRange = r)" :on-custom="(d: DateRange) => (catCustom = d)" />
-              <BubbleSelect class-name="sg-select" :value="catPlat" :options="CAT_PLAT_OPTS" @change="onCatPlat" />
-              <BubbleSelect class-name="sg-select" :value="catDept" :options="CAT_DEPT_OPTS" @change="onCatDept" />
+            <template v-else>售后原因分析</template>
+            <!-- 数据来源条件：全部（默认）/客服标签/售后原因分析；平铺分段切换（复用 .qc-range-toggle 胶囊语言），下钻态不挂条件 -->
+            <div v-if="!asDetail" class="qc-range-toggle qc-as-src">
+              <button v-for="o in AFTER_SRC_OPTS" :key="o" type="button" :class="asSrc === o ? 'active' : ''" @click="onAsSrc(o)">{{ o }}</button>
             </div>
           </div>
           <div class="qc-flat-grid cols-3">
@@ -518,7 +533,7 @@ const exportSession = () => {
                 :key="i.label"
                 class="flat-card clickable"
                 :title="`${i.label} ${i.count.toLocaleString()} 单 · ${i.pct} · 点击查看该小类售后单`"
-                @click="openList({ ptype: asDetail, sub: i.label })"
+                @click="listSub(i.label)"
               >
                 <div class="k"><i class="type-dot" :style="{ background: i.color }" />{{ i.label }}</div>
                 <div class="v">{{ i.count.toLocaleString() }}<span class="dept-pct">{{ i.pct }}</span></div>
@@ -545,7 +560,13 @@ const exportSession = () => {
 
       <div class="qc-as-block">
         <div class="qc-as-box">
-          <div class="qc-as-box-h">售后趋势</div>
+          <!-- 趋势维度切换：按类型（默认，总量+类型分线）/按原因（原售后原因占比看板的标准原因分线） -->
+          <div class="qc-as-box-h">
+            售后趋势
+            <div class="qc-range-toggle qc-as-trend-mode">
+              <button v-for="m in TREND_MODE_OPTS" :key="m.key" type="button" :class="trendMode === m.key ? 'active' : ''" @click="trendMode = m.key">{{ m.label }}</button>
+            </div>
+          </div>
           <div class="qc-as-trend-legend">
             <span v-for="s in trendSeries" :key="s.key" class="qc-as-trend-leg"><i :style="{ background: s.color }" />{{ s.label }}</span>
           </div>
@@ -557,7 +578,7 @@ const exportSession = () => {
                   <stop offset="1" stop-color="#4f7cff" stop-opacity="0" />
                 </linearGradient>
               </defs>
-              <path v-if="allAreaPath" :d="allAreaPath" fill="url(#qc-as-trend-fill)" />
+              <path v-if="allAreaPath && trendMode === 'type'" :d="allAreaPath" fill="url(#qc-as-trend-fill)" />
               <path
                 v-for="s in trendSeries"
                 :key="s.key"
@@ -598,7 +619,7 @@ const exportSession = () => {
         </div>
       </div>
     </div>
-    <div v-if="tier === 'ov' && !scan.total" class="qc-as-ov-empty">当前查询条件下无售后数据</div>
+    <div v-if="tier === 'ov' && !ovScan.total" class="qc-as-ov-empty">当前查询条件下无售后数据</div>
 
     <div v-if="tier === 'list'" class="qc-body">
       <!-- 列表页查询条件（按列内容配置）：单号/编码、平台、售后类型、问题类型、问题小类（级联）、申请时间；查询/重置同排右对齐 -->
@@ -657,6 +678,27 @@ const exportSession = () => {
             <label>是否静默售后</label>
             <BubbleSelect class-name="sg-select" :value="draft.silent" :options="SILENT_OPTS" @change="(v: string) => (draft.silent = v)" />
           </div>
+          <!-- 接待客服：姓名关键词搜索（带快捷清除钮，清空即重查） -->
+          <div class="sg-field">
+            <label>接待客服</label>
+            <span class="sg-inputwrap">
+              <input
+                class="sg-input"
+                placeholder="客服姓名"
+                :value="draft.agent"
+                @input="draft.agent = ($event.target as HTMLInputElement).value"
+                @keyup.enter="onAsQuery"
+              >
+              <button v-if="draft.agent" type="button" class="sg-clear" title="清除" @click="(draft.agent = '', onAsQuery())">
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" /><path d="m9 9 6 6M15 9l-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" /></svg>
+              </button>
+            </span>
+          </div>
+          <!-- 是否有客服打标：按售后单客服标签有无过滤 -->
+          <div class="sg-field">
+            <label>是否有客服打标</label>
+            <BubbleSelect class-name="sg-select" :value="draft.tagged" :options="TAGGED_OPTS" @change="(v: string) => (draft.tagged = v)" />
+          </div>
           <div class="sg-field-actions">
             <button class="sg-btn" @click="onAsReset">重置</button>
             <button class="sg-btn primary" @click="onAsQuery">查询</button>
@@ -669,10 +711,10 @@ const exportSession = () => {
             <th>平台</th>
             <th class="ao-prod-th">商品信息</th>
             <th>订单/售后单号</th>
-            <th>系列编码</th>
             <th>售后类型 / 售后原因</th>
+            <th class="ao-img-th">聊天图片</th>
             <th>客服标签</th>
-            <th>问题类型</th>
+            <th>命中问题类型</th>
             <th>申请时间</th>
             <th>操作</th>
           </tr>
@@ -703,31 +745,21 @@ const exportSession = () => {
               <div><span class="ao-no-lb">订单</span><span class="qc-mono">{{ o.orderNo }}</span></div>
               <div><span class="ao-no-lb">售后</span><span class="qc-mono">{{ o.afterNo }}</span></div>
             </td>
-            <!-- 系列编码＝商品系列简称（袜子、冬季手套等），标签形式；一单可跨多个系列，超出 2 个折叠 +N；
-                 悬浮系列芯片列出该系列旗下商品编码 -->
-            <td class="ao-ser">
-              <div class="ao-ser-tags">
-                <span v-for="s in rowSeriesOf(o).slice(0, 2)" :key="s.name" class="tag ao-ser-tag">
-                  {{ s.name }}
-                  <span class="ao-ser-bub">
-                    <span v-for="c in s.codes" :key="c" class="qc-mono">{{ c }}</span>
-                  </span>
-                </span>
-                <span v-if="rowSeriesOf(o).length > 2" class="tag ao-ser-more">
-                  +{{ rowSeriesOf(o).length - 2 }}
-                  <span class="ao-ser-bub">
-                    <span v-for="s in rowSeriesOf(o).slice(2)" :key="s.name" class="ao-ser-bubrow">
-                      {{ s.name }}<span class="qc-mono">{{ s.codes.join('、') }}</span>
-                    </span>
-                  </span>
-                </span>
-              </div>
-            </td>
             <td class="col-name">
               <div><span class="tag">{{ o.type }}</span></div>
               <div class="ao-reason" :title="o.reason">{{ o.reason }}</div>
             </td>
-            <td class="ao-cs"><span v-if="o.csTag" class="tag">{{ o.csTag }}</span><span v-else class="ao-dim">—</span></td>
+            <!-- 聊天图片列：关联会话中买家发送的图片消息；多张为叠卡缩略＋右上角计数，点击看全部 -->
+            <td class="ao-imgs-td">
+              <span v-if="!sessImgsOf(o).length" class="ao-dim">-</span>
+              <div v-else class="ao-imgs" :class="{ deck: sessImgsOf(o).length > 1 }" title="点击查看全部聊天图片" @click="openImgs(o)">
+                <i v-if="sessImgsOf(o).length > 1" class="ao-img-ly l1" />
+                <i v-if="sessImgsOf(o).length > 1" class="ao-img-ly l2" />
+                <span class="ao-img-front"><img :src="sessImgsOf(o)[0]" alt="聊天图片"></span>
+                <b v-if="sessImgsOf(o).length > 1" class="ao-img-cnt">{{ sessImgsOf(o).length }}</b>
+              </div>
+            </td>
+            <td class="ao-cs"><span v-if="o.csTag" class="tag">{{ o.csTag }}</span><span v-else class="ao-dim">-</span></td>
             <td><span class="tag">{{ o.ptype || o.psub }}</span></td>
             <td class="ao-wrap">{{ o.appliedAt }}</td>
             <td>
@@ -817,4 +849,25 @@ const exportSession = () => {
       <button class="sg-btn primary" @click="snapRow = null">关闭</button>
     </template>
   </Modal>
+
+  <!-- 聊天图片查看：智能运营中心同款全屏查看层（左大图＋右侧缩略列，滚轮/方向键/点击切换，ESC 关闭） -->
+  <Teleport to="body">
+    <div v-if="imgsRow" class="qiv">
+      <div class="qiv-stage" @wheel="onImgWheel">
+        <button type="button" class="qiv-close" title="关闭（Esc）" @click="closeImgs">×</button>
+        <div class="qiv-pic"><img :src="imgList[imgIdx]" alt="聊天图片"></div>
+        <span class="qiv-cap">会话 {{ imgsRow.sessionId }}</span>
+        <span class="qiv-idx">{{ imgIdx + 1 }} / {{ imgList.length }}</span>
+      </div>
+      <div ref="imgRailRef" class="qiv-rail">
+        <button
+          v-for="(u, i) in imgList" :key="i"
+          type="button" class="qiv-rail-item" :class="{ on: i === imgIdx }"
+          @click="imgIdx = i"
+        >
+          <img :src="u" alt="">
+        </button>
+      </div>
+    </div>
+  </Teleport>
 </template>

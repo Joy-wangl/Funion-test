@@ -357,6 +357,8 @@
   color: #4a5468;
 }
 .ops-center .mv-chip .store-logo img { width: 16px; height: 16px; border-radius: 4px; }
+/* 芯片内 LOGO 盒与 16px 图同尺寸并清基线 margin：基规则 20px 盒+外边距会把图顶偏、间距与 flex gap 叠加不均 */
+.ops-center .mv-chip .store-logo { width: 16px; height: 16px; margin: 0; border-radius: 4px; }
 .ops-center .mv-chip-x { cursor: pointer; color: #8a94a4; display: inline-flex; padding: 2px; border-radius: 4px; }
 .ops-center .mv-chip-x:hover { color: #4a5468; background: #e4e8ee; }
 .ops-center .mv-chip-add {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
-import { parentTasks, retrySub, confirmSub, rejectSub, TC_TODAY, PLATFORM_LOGO, failCatsOfType, failCatOf, typeColor, type ParentTask, type SubTask } from './data';
+import { parentTasks, retrySub, confirmSub, rejectSub, saveSkuNames, TC_TODAY, PLATFORM_LOGO, SKU_NAME_LIMIT, failCatsOfType, failCatOf, typeColor, type ParentTask, type SubTask } from './data';
 import { pushToast } from '../../components/toast';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import DateRangePicker from '../../components/DateRangePicker.vue';
@@ -33,7 +33,7 @@ const COL_W: Record<string, string> = { product: '300px', taskType: '120px', nod
 /* 状态行已由节点状态胶囊表达，本列仅余类型标签；选定具体类型后标签冗余，整列隐藏（与批次视图同规则） */
 const shownCols = computed(() => (applied.value.type || props.parent ? midCols.value.filter((c) => c.key !== 'taskType') : midCols.value));
 
-const platformOptions = ['全部', '淘宝', '天猫', '拼多多', '抖音', '快手', '京东', '阿里巴巴', '微信视频号小店', '微信小店'];
+const platformOptions = ['全部', '淘宝', '天猫', '拼多多', '抖音', '快手', '京东', '京麦', '阿里巴巴', '微信视频号小店', '微信小店'];
 const typeOptions = ['商品发布', '批量调价', '批量涨价', '批量下架', '自动搬家', '自动下架', '自动发布'];
 /** 发布方式（与批次视图同枚举）：取所属批次的发布方式 */
 const pubWayOptions = ['全部', '插件发布', '蜂联发布'];
@@ -237,8 +237,15 @@ const goCreate = (s: SubTask) => opsGo?.(createPageOf(s.shops[0]?.platform ?? '�
 
 /* 待确认-通过/拒绝：二次确认弹窗（通过→下一步；拒绝→任务失败）；subs 支持单条与批量共用 */
 const dlg = ref<{ subs: SubTask[]; kind: 'approve' | 'reject' } | null>(null);
+/* 待确认两类话术分流：SKU名称超长类不含风控措辞 */
+const dlgIsSku = computed(() => !!dlg.value?.subs.length && dlg.value.subs.every((s) => s.confirmKind === 'skuName'));
+const dlgTitle = computed(() => (dlgIsSku.value ? (dlg.value?.kind === 'reject' ? '拒绝确认' : '发布确认') : '风险提示'));
+/* SKU名称超长待确认：仍有名称超限则禁止通过（仅编辑/拒绝），全部合规后才放行 */
+const skuNamePending = (s: SubTask) => s.confirmKind === 'skuName' && (s.skus ?? []).some((k) => k.name.length > SKU_NAME_LIMIT);
 const dlgText = computed(() =>
-  (dlg.value?.kind === 'approve' ? '命中我司风险管控商品，请确认是否继续上架？' : '审核拒绝后发布任务失败，是否确认拒绝发布'));
+  (dlg.value?.kind === 'approve'
+    ? (dlgIsSku.value ? 'SKU名称已确认，是否按当前名称继续发布？' : '命中我司风险管控商品，请确认是否继续上架？')
+    : '审核拒绝后发布任务失败，是否确认拒绝发布'));
 const onDlgOk = () => {
   const d = dlg.value;
   if (!d) return;
@@ -250,6 +257,83 @@ const onDlgOk = () => {
     d.subs.forEach((s) => rejectSub(s));
     pushToast(`已拒绝 ${d.subs.length} 个任务，发布任务失败`);
   }
+};
+
+/* 待确认-SKU名称超长（仅淘宝/京麦）：编辑弹窗内勾选多个 SKU 一并修改名称；批量入口带左侧任务导轨切换；保存只回写名称，任务仍停留待确认 */
+interface SkuRow { id: number; spec: string; name: string; checked: boolean; opts: string[]; picked: string }
+interface SkuTask { sub: SubTask; rows: SkuRow[] }
+const mkSkuTask = (s: SubTask): SkuTask => ({
+  sub: s,
+  /* 默认勾选超出字数上限的 SKU（即本次需要修改的项），未超长项可另行勾选 */
+  rows: (s.skus ?? []).map((k) => ({ id: k.id, spec: k.spec, name: k.name, checked: k.name.length > SKU_NAME_LIMIT, opts: [], picked: '' })),
+});
+const skuDlg = ref<{ tasks: SkuTask[] } | null>(null);
+const openSkuEdit = (s: SubTask) => {
+  skuDlg.value = { tasks: [mkSkuTask(s)] };
+};
+/* 批量编辑SKU名称：仅纳入SKU名称仍超长的待确认任务；弹窗内全部任务平铺一次编辑 */
+const openSkuEditBatch = () => {
+  const rows = checkedRows('confirm').filter((r) => skuNamePending(r.sub));
+  if (!rows.length) { pushToast('请先勾选SKU名称超长的待确认任务'); return; }
+  skuDlg.value = { tasks: rows.map((r) => mkSkuTask(r.sub)) };
+};
+const skuRowBad = (r: SkuRow) => r.checked && (r.name.trim().length === 0 || r.name.length > SKU_NAME_LIMIT);
+const skuAllRows = computed(() => (skuDlg.value?.tasks ?? []).flatMap((t) => t.rows));
+const skuChecked = computed(() => skuAllRows.value.filter((r) => r.checked));
+const skuAllChecked = computed(() => !!skuAllRows.value.length && skuAllRows.value.every((r) => r.checked));
+const toggleSkuAll = () => {
+  const d = skuDlg.value;
+  if (!d) return;
+  const on = !skuAllChecked.value;
+  d.tasks.forEach((t) => t.rows.forEach((r) => { r.checked = on; }));
+};
+/* 保存门禁看全部任务：至少勾选一行且无空值/超长勾选行 */
+const skuSaveDisabled = computed(() => skuChecked.value.length === 0 || skuChecked.value.some(skuRowBad));
+/* 任务段徽章：任务内仍超长的 SKU 条数 */
+const skuOverOf = (t: SkuTask) => t.rows.filter((r) => r.name.length > SKU_NAME_LIMIT).length;
+/* AI一键优化（模拟）：对全部任务勾选且超长的 SKU 一次各生成两条候选名称，点选后回填输入框 */
+const aiBusy = ref(false);
+const skuAiTargets = computed(() =>
+  (skuDlg.value?.tasks ?? []).flatMap((t) => t.rows.filter((r) => r.checked && r.name.length > SKU_NAME_LIMIT).map((r) => ({ t, r }))));
+const aiCut = (s: string) => (s.length > SKU_NAME_LIMIT ? s.slice(0, SKU_NAME_LIMIT) : s);
+const aiOptsOf = (pname: string, spec: string): string[] => {
+  const core = pname.replace(/\s+/g, '');
+  const a = aiCut(`${core.slice(0, 10)} ${spec}`);
+  let b = aiCut(`${core.slice(0, 6)}·${spec.replace(/\s+/g, '')}`);
+  if (b === a) b = aiCut(`${b}款`);
+  return [a, b];
+};
+const onAiGen = () => {
+  const d = skuDlg.value;
+  const list = skuAiTargets.value;
+  if (!d || aiBusy.value || !list.length) return;
+  aiBusy.value = true;
+  window.setTimeout(() => {
+    aiBusy.value = false;
+    if (skuDlg.value !== d) return;
+    list.forEach(({ t, r }) => {
+      r.opts = aiOptsOf(t.sub.name, r.spec);
+      r.picked = '';
+    });
+    pushToast(`AI已为 ${list.length} 个超长SKU各生成 2 条优化名称，点选采用`);
+  }, 800);
+};
+const pickAi = (r: SkuRow, v: string) => {
+  r.name = v;
+  r.picked = v;
+};
+const onSkuSave = () => {
+  const d = skuDlg.value;
+  if (!d || skuSaveDisabled.value) return;
+  let n = 0;
+  d.tasks.forEach((t) => {
+    const names: Record<number, string> = {};
+    t.rows.filter((r) => r.checked).forEach((r) => { names[r.id] = r.name.trim(); });
+    n += saveSkuNames(t.sub, names);
+  });
+  skuDlg.value = null;
+  checked.value = [];
+  pushToast(n ? `已保存 ${n} 个SKU名称，确认无误后点通过继续发布` : '已保存，SKU名称未变化');
 };
 
 const visible = computed(() => {
@@ -329,6 +413,9 @@ const batchRepub = () => {
 const batchApprove = () => {
   const rows = checkedRows('confirm');
   if (!rows.length) { pushToast('请先勾选待确认的任务'); return; }
+  /* SKU名称仍超限的任务不允许通过：勾选项含超限任务时整批拦截，提示先编辑 */
+  const skip = rows.filter((r) => skuNamePending(r.sub)).length;
+  if (skip) { pushToast(`其中 ${skip} 个任务SKU名称仍超出字数上限，请先编辑修改后再通过`); return; }
   dlg.value = { subs: rows.map((r) => r.sub), kind: 'approve' };
 };
 const batchReject = () => {
@@ -344,21 +431,24 @@ watch(batchPop, (v) => {
   else document.removeEventListener('mousedown', closeBatchPop);
 });
 onBeforeUnmount(() => document.removeEventListener('mousedown', closeBatchPop));
-/* 批量操作项随当前状态 tab 收敛：执行失败仅重试、待确认仅确认/拒绝、全部态三者并列；其余状态无批量能力则不显示入口。条数＝已勾选的对应状态任务数 */
-const batchItems = computed<{ key: 'retry' | 'approve' | 'reject'; label: string }[]>(() => {
+/* 批量操作项随当前状态 tab 收敛：执行失败仅重试、待确认仅确认/拒绝、全部态三者并列；其余状态无批量能力则不显示入口。条数＝已勾选的对应状态任务数；编辑SKU名称仅计SKU名称仍超长的任务 */
+const batchItems = computed<{ key: 'retry' | 'skuEdit' | 'approve' | 'reject'; label: string }[]>(() => {
   const t = applied.value.tab;
-  const items: { key: 'retry' | 'approve' | 'reject'; label: string }[] = [];
+  const items: { key: 'retry' | 'skuEdit' | 'approve' | 'reject'; label: string }[] = [];
   if (t === 'all' || t === 'failed') items.push({ key: 'retry', label: `批量重试(${checkedRows('failed').length})` });
   if (t === 'all' || t === 'confirm') {
-    const n = checkedRows('confirm').length;
-    items.push({ key: 'approve', label: `批量确认(${n})` });
-    items.push({ key: 'reject', label: `批量拒绝(${n})` });
+    const conf = checkedRows('confirm');
+    const over = conf.filter((r) => skuNamePending(r.sub)).length;
+    if (over) items.push({ key: 'skuEdit', label: `编辑SKU名称(${over})` });
+    items.push({ key: 'approve', label: `批量确认(${conf.length})` });
+    items.push({ key: 'reject', label: `批量拒绝(${conf.length})` });
   }
   return items;
 });
-const pickBatch = (key: 'retry' | 'approve' | 'reject') => {
+const pickBatch = (key: 'retry' | 'skuEdit' | 'approve' | 'reject') => {
   batchPop.value = false;
   if (key === 'retry') batchRepub();
+  else if (key === 'skuEdit') openSkuEditBatch();
   else if (key === 'approve') batchApprove();
   else batchReject();
 };
@@ -571,7 +661,9 @@ watch(pageCount, (v) => { if (page.value > v) page.value = v; });
               <a v-if="!firstStepFailed(r.sub, r.parent.type) && r.sub.status !== 'confirm'" class="tc-link" @click.prevent="goCreate(r.sub)">详情</a>
               <a v-if="r.sub.status === 'failed'" class="tc-link" @click.prevent="retryOne(r.sub)">重试</a>
               <template v-if="r.sub.status === 'confirm'">
-                <a class="tc-link" @click.prevent="dlg = { subs: [r.sub], kind: 'approve' }">通过</a>
+                <a v-if="r.sub.confirmKind === 'skuName'" class="tc-link" @click.prevent="openSkuEdit(r.sub)">编辑</a>
+                <a v-if="skuNamePending(r.sub)" class="tc-link off" title="SKU名称仍超出字数上限，请先编辑修改" @click.prevent>通过</a>
+                <a v-else class="tc-link" @click.prevent="dlg = { subs: [r.sub], kind: 'approve' }">通过</a>
                 <a class="tc-link" @click.prevent="dlg = { subs: [r.sub], kind: 'reject' }">拒绝</a>
               </template>
               <span v-if="firstStepFailed(r.sub, r.parent.type) && r.sub.status !== 'failed'" class="tc-dash">–</span>
@@ -600,13 +692,88 @@ watch(pageCount, (v) => { if (page.value > v) page.value = v; });
     <div v-if="dlg" class="tc-dlg-mask" @click.self="dlg = null">
       <div class="tc-dlg">
         <div class="tc-dlg-head">
-          <b>风险提示</b>
+          <b>{{ dlgTitle }}</b>
           <button type="button" title="关闭" @click="dlg = null">✕</button>
         </div>
         <div class="tc-dlg-body">{{ dlgText }}</div>
         <div class="tc-dlg-foot">
           <button type="button" @click="dlg = null">取消</button>
           <button type="button" class="primary" @click="onDlgOk">确认</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+
+  <!-- 待确认-SKU名称超长：弹窗内全部任务的 SKU 平铺一次编辑（全选/一键生成跨任务生效），保存后仍停留待确认（需再点通过） -->
+  <Teleport to="body">
+    <div v-if="skuDlg" class="tc-dlg-mask" @click.self="skuDlg = null">
+      <div class="tc-sku-dlg" :class="skuDlg.tasks.length > 1 ? 'wide' : ''">
+        <div class="tc-dlg-head">
+          <b>编辑SKU名称<span v-if="skuDlg.tasks.length > 1" class="tc-sku-hcnt">（{{ skuDlg.tasks.length }} 个任务）</span></b>
+          <button type="button" title="关闭" @click="skuDlg = null">✕</button>
+        </div>
+        <div class="tc-sku-bar">
+          <label class="tc-sku-all">
+            <input type="checkbox" :checked="skuAllChecked" @change="toggleSkuAll" />
+            全选
+          </label>
+          <span class="tc-sku-cnt">已选 {{ skuChecked.length }}/{{ skuAllRows.length }}</span>
+          <span class="tc-sku-limit">名称上限 {{ SKU_NAME_LIMIT }} 字</span>
+          <button type="button" class="tc-sku-ai" :disabled="!skuAiTargets.length || aiBusy" @click="onAiGen">
+            {{ aiBusy ? 'AI生成中…' : '一键生成' }}
+          </button>
+        </div>
+        <div class="tc-sku-body">
+          <div v-for="(t, ti) in skuDlg.tasks" :key="t.sub.taskId" class="tc-sku-sec">
+            <div class="tc-sku-sechead">
+              <img :src="t.sub.thumb" alt="" />
+              <div class="tx">
+                <div class="nm" :title="t.sub.name">{{ t.sub.name }}</div>
+                <div class="mt">
+                  {{ t.sub.shops[0]?.platform }} · {{ t.sub.shops[0]?.shop }}　任务ID：{{ String(t.sub.taskId).padStart(6, '0') }}
+                </div>
+              </div>
+              <span class="tc-sku-bd" :class="skuOverOf(t) ? '' : 'ok'">{{ skuOverOf(t) ? `超长 ${skuOverOf(t)} 条` : '已合规' }}</span>
+            </div>
+            <table>
+              <thead v-if="ti === 0">
+                <tr>
+                  <th style="width: 44px" />
+                  <th style="width: 130px">规格</th>
+                  <th>SKU名称</th>
+                  <th style="width: 76px">字数</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in t.rows" :key="row.id" :class="row.checked ? 'checked' : ''">
+                  <td><input type="checkbox" v-model="row.checked" /></td>
+                  <td class="tc-sku-spec">{{ row.spec }}</td>
+                  <td>
+                    <input v-model="row.name" class="tc-sku-input" :class="skuRowBad(row) ? 'bad' : ''" :disabled="!row.checked" />
+                    <div v-if="row.checked && row.opts.length" class="tc-sku-opts">
+                      <span class="lb">AI优化</span>
+                      <button
+                        v-for="o in row.opts"
+                        :key="o"
+                        type="button"
+                        class="tc-sku-opt"
+                        :class="row.picked === o ? 'on' : ''"
+                        :title="o"
+                        @click="pickAi(row, o)"
+                      >
+                        {{ o }}
+                      </button>
+                    </div>
+                  </td>
+                  <td><span class="tc-sku-len" :class="skuRowBad(row) ? 'bad' : ''">{{ row.name.length }}/{{ SKU_NAME_LIMIT }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="tc-dlg-foot">
+          <button type="button" @click="skuDlg = null">取消</button>
+          <button type="button" class="primary" :disabled="skuSaveDisabled" @click="onSkuSave">保存</button>
         </div>
       </div>
     </div>

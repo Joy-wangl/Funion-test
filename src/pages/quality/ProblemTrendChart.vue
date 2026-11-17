@@ -9,6 +9,10 @@ const props = defineProps<{
   orders?: number[];
   /** 绘图区高度（viewBox 高，宽度占满时按比例缩放），默认 300 */
   height?: number;
+  /** 无面积填充的纯折线（多序列叠放时半透明填充会叠成灰泥），默认带填充 */
+  area?: boolean;
+  /** Y 轴细刻度（1/1.2/1.5/2/2.5/3/4/5/6/8/10 档），避免 530→1000 这类粗取整使画布上半幅留空，默认粗档 */
+  fine?: boolean;
 }>();
 
 const hidden = ref<Set<string>>(new Set());
@@ -31,7 +35,7 @@ const B = 34;
 const n = computed(() => props.labels.length);
 const visible = computed(() => props.series.filter((s) => !hidden.value.has(s.type)));
 const showOrders = computed(() => !!props.orders && !hideOrders.value);
-const yMax = computed(() => niceMax(Math.max(...visible.value.flatMap((s) => s.points), 1) * 1.05));
+const yMax = computed(() => niceMax(Math.max(...visible.value.flatMap((s) => s.points), 1) * 1.05, props.fine));
 const oMax = computed(() => (showOrders.value && props.orders ? niceMax(Math.max(...props.orders, 1) * 1.05) : 0));
 const x = (i: number) => L + (i * (W - L - R)) / Math.max(n.value - 1, 1);
 const y = (v: number) => T + (1 - v / yMax.value) * (H.value - T - B);
@@ -77,10 +81,11 @@ function smoothPath(pts: { x: number; y: number }[]): string {
   return d;
 }
 
-function niceMax(v: number): number {
+function niceMax(v: number, fine?: boolean): number {
   const p = 10 ** Math.floor(Math.log10(v));
   const u = v / p;
-  const m = u <= 1 ? 1 : u <= 2 ? 2 : u <= 5 ? 5 : 10;
+  const steps = fine ? [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10] : [1, 2, 5, 10];
+  const m = steps.find((s) => u <= s) ?? 10;
   return m * p;
 }
 </script>
@@ -106,7 +111,7 @@ function niceMax(v: number): number {
       </template>
       <g v-for="s in visible" :key="s.type">
         <path
-          v-if="!s.dash"
+          v-if="!s.dash && props.area !== false"
           :d="`${smoothPath(s.points.map((v, i) => ({ x: x(i), y: y(v) })))} L${x(n - 1).toFixed(1)},${(H - B).toFixed(1)} L${x(0).toFixed(1)},${(H - B).toFixed(1)} Z`"
           :fill="s.color"
           opacity="0.12"

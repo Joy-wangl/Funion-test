@@ -53,8 +53,8 @@ export function headStepsOf(s: SubTask, type = ''): StepView[] {
   const rest = (k: number) => Array.from({ length: k }, () => dash);
   /* 队列中：首节点待执行，后续节点未触及 */
   if (s.status === 'queued') return [wait, ...rest(n - 1)];
-  /* 待确认：发布/铺货类暂停在校验管控商品节点（命中待确认商品），其余暂停在首节点 */
-  if (s.status === 'confirm') return isPub(type) ? [ok, verifyOf(s, 'confirm'), ...rest(n - 2)] : [confirmV, ...rest(n - 1)];
+  /* 待确认：风控类暂停在校验管控商品节点（命中待确认商品）；SKU名称超长类已过校验，暂停在末节点 */
+  if (s.status === 'confirm' && s.confirmKind !== 'skuName') return isPub(type) ? [ok, verifyOf(s, 'confirm'), ...rest(n - 2)] : [confirmV, ...rest(n - 1)];
   /* 执行失败且失败在统一节点：失败节点及其后续统一节点均失败（校验节点展示通过/失败计数） */
   if (s.status === 'failed' && s.failStep !== undefined && s.failStep < n) {
     return Array.from({ length: n }, (_, i) => (i < s.failStep! ? ok : i === s.failStep && i === 1 ? verifyOf(s, 'fail') : fail));
@@ -66,8 +66,8 @@ export function headStepsOf(s: SubTask, type = ''): StepView[] {
 /** 末节点（商品发布店铺）：一品一店一任务，直接取单店行状态 */
 export function step3Of(s: SubTask, type = ''): StepView {
   if (s.status === 'queued') return wait;
-  /* 待确认：发布/铺货类暂停在校验节点，店铺未触达 */
-  if (s.status === 'confirm') return isPub(type) ? dash : confirmV;
+  /* 待确认：风控类暂停在校验节点、店铺未触达；SKU名称超长类卡在店铺节点 */
+  if (s.status === 'confirm') return (isPub(type) && s.confirmKind !== 'skuName') ? dash : confirmV;
   /* 统一节点失败：店铺未触达 */
   if (s.status === 'failed' && s.failStep !== undefined) return dash;
   if (s.status === 'running') return { dot: '', v: '执行中', cls: '' };

@@ -67,42 +67,40 @@ export const EC_MAINS: string[] = Array.from({ length: 24 }, (_, i) => `/materia
 export const ecMain = (i: number): string => EC_MAINS[((i % EC_MAINS.length) + EC_MAINS.length) % EC_MAINS.length];
 
 /* ---------- 视频号实时数据 ---------- */
-export interface VideoKpiRatio {
-  label: string;
-  value: string;
-}
 export interface VideoKpiItem {
   metric: string;
   value: string;
+  /** 主值数值口径（实时态与昨日同时段基线算变动用） */
+  valueNum: number;
   /** 上期/昨日参考值 */
   prev: string;
+  /** 昨日截至统计时刻的同口径累计值（实时态对比基线） */
+  prevRealtime: number;
   /** 变动百分比绝对值（如 1.26 / 16.78） */
   delta: number;
   /** 趋势方向：up=红涨 ▲ / down=绿跌 ▼ */
   trend: 'up' | 'down';
   /** 卡片副标题 */
   sub?: string;
-  /** 支付金额专属：首购/复购占比 */
-  ratios?: VideoKpiRatio[];
 }
 
 export const videoKpiItems: VideoKpiItem[] = [
   {
     metric: '支付金额',
     value: '144,933.32',
+    valueNum: 144933.32,
     prev: '213,066',
+    prevRealtime: 143130.87,
     delta: 1.26,
     trend: 'up',
     sub: '昨日全天',
-    ratios: [
-      { label: '首购占比', value: '78.01%' },
-      { label: '复购占比', value: '21.99%' },
-    ],
   },
   {
     metric: '净支付金额',
     value: '135,452.08',
+    valueNum: 135452.08,
     prev: '195,744.83',
+    prevRealtime: 131137.65,
     delta: 3.29,
     trend: 'up',
     sub: '昨日全天',
@@ -110,7 +108,9 @@ export const videoKpiItems: VideoKpiItem[] = [
   {
     metric: '退款金额（完结时间）',
     value: '20,365.85',
+    valueNum: 20365.85,
     prev: '34,397.88',
+    prevRealtime: 24472.3,
     delta: 16.78,
     trend: 'down',
     sub: '昨日全天',
@@ -118,7 +118,9 @@ export const videoKpiItems: VideoKpiItem[] = [
   {
     metric: '金额退款率',
     value: '6.54%',
+    valueNum: 6.54,
     prev: '8.12%',
+    prevRealtime: 8.38,
     delta: 21.96,
     trend: 'down',
     sub: '昨日全天',
@@ -126,17 +128,51 @@ export const videoKpiItems: VideoKpiItem[] = [
   {
     metric: '出单链接数',
     value: '280',
+    valueNum: 280,
     prev: '297',
+    prevRealtime: 265,
     delta: 5.72,
     trend: 'up',
     sub: '昨日全天',
   },
 ];
 
-/** 视频号实时数据：今日/昨日 24 小时支付金额趋势（00:00~23:00） */
+/** 视频号实时数据：趋势图横轴（00:00~23:00） */
 export const videoTrendHours: string[] = ['00:00', '03:00', '05:00', '07:00', '09:00', '11:00', '13:00', '15:00', '17:00', '19:00', '21:00', '23:00'];
-export const videoTrendToday = [2.2, 2.2, 2.3, 3.2, 4.8, 6.2, 7.5, 9.1, 11.2, 13.5, 16.2, 19.2];
-export const videoTrendYesterday = [2.1, 2.2, 2.4, 3.0, 4.5, 6.0, 7.2, 8.8, 10.8, 13.2, 15.8, 18.5];
+
+/** 趋势图分指标序列：cur=本期、prev=上一周期；unit 决定 Y 轴与提示取值单位；键与 videoKpiItems.metric 同源 */
+export interface VideoTrendSeries {
+  unit: '万' | '%' | '件';
+  cur: number[];
+  prev: number[];
+}
+export const videoTrendSeries: Record<string, VideoTrendSeries> = {
+  支付金额: {
+    unit: '万',
+    cur: [2.2, 2.2, 2.3, 3.2, 4.8, 6.2, 7.5, 9.1, 11.2, 13.5, 16.2, 19.2],
+    prev: [2.1, 2.2, 2.4, 3.0, 4.5, 6.0, 7.2, 8.8, 10.8, 13.2, 15.8, 18.5],
+  },
+  净支付金额: {
+    unit: '万',
+    cur: [2.06, 2.06, 2.15, 2.99, 4.49, 5.8, 7.01, 8.5, 10.47, 12.62, 15.14, 17.94],
+    prev: [1.95, 2.05, 2.23, 2.79, 4.19, 5.58, 6.7, 8.18, 10.04, 12.28, 14.69, 17.2],
+  },
+  '退款金额（完结时间）': {
+    unit: '万',
+    cur: [0.05, 0.08, 0.1, 0.14, 0.22, 0.3, 0.4, 0.52, 0.68, 0.9, 1.3, 2.04],
+    prev: [0.08, 0.12, 0.16, 0.24, 0.36, 0.5, 0.66, 0.86, 1.12, 1.6, 2.4, 3.44],
+  },
+  金额退款率: {
+    unit: '%',
+    cur: [2.3, 2.6, 2.8, 3.1, 3.4, 3.8, 4.2, 4.6, 5.0, 5.5, 6.0, 6.54],
+    prev: [3.0, 3.3, 3.6, 4.0, 4.4, 4.8, 5.3, 5.8, 6.4, 7.0, 7.6, 8.12],
+  },
+  出单链接数: {
+    unit: '件',
+    cur: [12, 18, 24, 36, 52, 70, 90, 112, 140, 175, 220, 280],
+    prev: [14, 20, 27, 40, 58, 78, 100, 124, 152, 190, 236, 297],
+  },
+};
 
 /** 出单链接排行：当前周期内按销售额降序，默认每页展示前 10 名 */
 export interface VideoLinkRankRow {
@@ -197,6 +233,148 @@ export const videoSellerRank: VideoSellerRankRow[] = [
   { name: '何静', leader: '黄亚芳', links: 8, amount: '1,894.00' },
   { name: '罗彬', leader: '黄亚芳', links: 6, amount: '1,320.40' },
   { name: '孙倩', leader: '黄亚芳', links: 5, amount: '986.00' },
+];
+
+/** 店铺销售排行榜：店铺维度（与运营组管理·视频号店铺同源），按销售金额降序 */
+export interface VideoShopRankRow {
+  shop: string;
+  /** 店铺ID */
+  shopId: string;
+  /** 订单量 */
+  orders: number;
+  /** 销售金额（已格式化） */
+  amount: string;
+}
+export const videoShopRank: VideoShopRankRow[] = [
+  { shop: '快乐小店-佰得小站', shopId: '8620148823', orders: 120, amount: '57,286.20' },
+  { shop: '快乐小店-歪歪轩', shopId: '8620149157', orders: 76, amount: '38,742.60' },
+  { shop: '拼多多-朝妮优选的小百货', shopId: '8620150442', orders: 48, amount: '24,841.50' },
+  { shop: '京东-京选家居旗舰店', shopId: '8620151207', orders: 35, amount: '18,320.00' },
+  { shop: '淘宝-万福日用百货', shopId: '8620152318', orders: 24, amount: '12,480.00' },
+  { shop: '抖音-云朵礼遇优选', shopId: '8620153429', orders: 18, amount: '9,200.00' },
+  { shop: '快乐小店-沐言杂货铺', shopId: '8620154530', orders: 11, amount: '5,600.00' },
+  { shop: '拼多多-拾光小铺', shopId: '8620155641', orders: 7, amount: '3,400.00' },
+  { shop: '京东-京造生活馆', shopId: '8620156752', orders: 5, amount: '2,200.00' },
+  { shop: '淘宝-福满多日用', shopId: '8620157863', orders: 4, amount: '1,500.00' },
+  { shop: '抖音-星野甄选', shopId: '8620158974', orders: 3, amount: '900.00' },
+  { shop: '快乐小店-南风小栈', shopId: '8620159085', orders: 2, amount: '600.00' },
+];
+
+/** 退款订单榜：今日退款订单商品，运营负责人与店铺商品 operator 同源；退款金额合计=数据概览「退款金额（完结时间）」 */
+export interface VideoRefundRankRow {
+  title: string;
+  /** 商品ID：与出单链接排行同源 */
+  linkId: string;
+  img: string;
+  /** 运营负责人 */
+  operator: string;
+  /** 退款订单数 */
+  orders: number;
+  /** 退款金额（已格式化） */
+  amount: string;
+  /** 退款原因明细（ID 维度一单多因）：原因类型取值同品控售后标准原因词表 AFTER_REASON_STD；单量/金额合计等于行级 orders/amount */
+  reasons: VideoRefundReason[];
+}
+export interface VideoRefundReason {
+  reason: string;
+  orders: number;
+  amount: string;
+}
+export const videoRefundRank: VideoRefundRankRow[] = [
+  {
+    title: '纯棉加厚四件套 床品套装 四季通用', linkId: '3720194821', img: '/materials/ec-16.webp', operator: '张敏', orders: 18, amount: '4,862.40',
+    reasons: [
+      { reason: '质量问题', orders: 9, amount: '2,431.20' },
+      { reason: '尺码不合适', orders: 5, amount: '1,350.60' },
+      { reason: '不想要了/七天无理由', orders: 4, amount: '1,080.60' },
+    ],
+  },
+  {
+    title: '厨房免打孔置物架 壁挂式收纳架', linkId: '3720194835', img: '/materials/ec-17.webp', operator: '李静', orders: 15, amount: '3,954.00',
+    reasons: [
+      { reason: '外包装破损补发', orders: 7, amount: '1,845.00' },
+      { reason: '少件漏发', orders: 5, amount: '1,318.00' },
+      { reason: '质量问题', orders: 3, amount: '791.00' },
+    ],
+  },
+  {
+    title: '四季通用乳胶枕 护颈助眠枕头', linkId: '3720194867', img: '/materials/ec-19.webp', operator: '陈晨', orders: 12, amount: '2,847.35',
+    reasons: [
+      { reason: '商品与描述不符', orders: 6, amount: '1,423.70' },
+      { reason: '不想要了/七天无理由', orders: 4, amount: '949.10' },
+      { reason: '材质与描述不符', orders: 2, amount: '474.55' },
+    ],
+  },
+  {
+    title: '便携折叠收纳箱 车载后备箱整理箱', linkId: '3720194812', img: '/materials/ec-18.webp', operator: '王芳', orders: 11, amount: '1,986.50',
+    reasons: [
+      { reason: '少件漏发', orders: 5, amount: '903.00' },
+      { reason: '外包装破损补发', orders: 4, amount: '722.40' },
+      { reason: '不想要了/七天无理由', orders: 2, amount: '361.10' },
+    ],
+  },
+  {
+    title: '女生宿舍遮光床帘 上下铺专用', linkId: '3720194859', img: '/materials/ec-21.webp', operator: '赵磊', orders: 9, amount: '1,642.00',
+    reasons: [
+      { reason: '尺码不合适', orders: 5, amount: '912.00' },
+      { reason: '颜色与描述不符', orders: 3, amount: '547.40' },
+      { reason: '不想要了/七天无理由', orders: 1, amount: '182.60' },
+    ],
+  },
+  {
+    title: '家用多功能清洁刷 浴室长柄刷', linkId: '3720194803', img: '/materials/ec-20.webp', operator: '刘洋', orders: 8, amount: '1,238.40',
+    reasons: [
+      { reason: '不想要了/七天无理由', orders: 4, amount: '619.20' },
+      { reason: '质量问题', orders: 3, amount: '464.40' },
+      { reason: '配件缺失', orders: 1, amount: '154.80' },
+    ],
+  },
+  {
+    title: '不锈钢保温杯 500ml 大容量', linkId: '3720194871', img: '/materials/ec-22.webp', operator: '周婷', orders: 7, amount: '986.30',
+    reasons: [
+      { reason: '配件缺失', orders: 3, amount: '422.70' },
+      { reason: '质量问题', orders: 2, amount: '281.80' },
+      { reason: '不想要了/七天无理由', orders: 2, amount: '281.80' },
+    ],
+  },
+  {
+    title: '加厚棉麻沙发套 全包防滑沙发巾', linkId: '3720194843', img: '/materials/ec-24.webp', operator: '郑雪', orders: 6, amount: '864.80',
+    reasons: [
+      { reason: '尺码不合适', orders: 3, amount: '432.40' },
+      { reason: '材质与描述不符', orders: 2, amount: '288.30' },
+      { reason: '颜色与描述不符', orders: 1, amount: '144.10' },
+    ],
+  },
+  {
+    title: '桌面分层收纳盒 办公文具整理架', linkId: '3720194828', img: '/materials/ec-23.webp', operator: '吴昊', orders: 5, amount: '726.00',
+    reasons: [
+      { reason: '颜色与描述不符', orders: 2, amount: '290.40' },
+      { reason: '外包装破损补发', orders: 2, amount: '290.40' },
+      { reason: '不想要了/七天无理由', orders: 1, amount: '145.20' },
+    ],
+  },
+  {
+    title: '便携运动水壶 大容量健身水瓶', linkId: '3720194856', img: '/materials/ec-01.webp', operator: '孙悦', orders: 4, amount: '583.60',
+    reasons: [
+      { reason: '不想要了/七天无理由', orders: 2, amount: '291.80' },
+      { reason: '质量问题', orders: 1, amount: '145.90' },
+      { reason: '配件缺失', orders: 1, amount: '145.90' },
+    ],
+  },
+  {
+    title: '伸缩晾衣杆 免打孔阳台晾衣架', linkId: '3720194877', img: '/materials/ec-03.webp', operator: '郑婷', orders: 3, amount: '428.00',
+    reasons: [
+      { reason: '质量问题', orders: 2, amount: '285.40' },
+      { reason: '少件漏发', orders: 1, amount: '142.60' },
+    ],
+  },
+  {
+    title: '家用抽纸巾盒 客厅桌面收纳盒', linkId: '3720194816', img: '/materials/ec-04.webp', operator: '高翔', orders: 2, amount: '246.50',
+    reasons: [
+      { reason: '材质与描述不符', orders: 1, amount: '123.25' },
+      { reason: '外包装破损补发', orders: 1, amount: '123.25' },
+    ],
+  },
 ];
 /* ---------- 驾驶舱：亏损商品 ---------- */
 export interface LossRow {
@@ -454,7 +632,7 @@ export const internalProducts: ProductRow[] = [
   },
 ];
 
-/** 内部商机商品的系列编码（运营管理「系列编码」列同源口径）：XL-220 + 行序；黑品库按系列编码检索/回显商品复用 */
+/** 内部商机商品的系列编码（运营管理「系列编码」列同源口径）：XL-220 + 行序；店铺黑品限制按系列编码检索/回显商品复用 */
 export const productSeriesCode = (pid: string): string => {
   const i = internalProducts.findIndex((p) => p.pid === pid);
   return i >= 0 ? `XL-220${i + 1}` : '';
@@ -760,10 +938,18 @@ const dateDaysAgo = (n: number) => {
 const nowStr = () => `${TC_TODAY} ${new Date().toTimeString().slice(0, 8)}`;
 
 export type ParentStatus = 'queued' | 'running' | 'done';
-/** confirm=风控待二次确认 */
+/** confirm=待确认（风控二次确认 / SKU名称超长确认，见 ConfirmKind） */
 export type SubStatus = 'queued' | 'running' | 'success' | 'failed' | 'confirm';
+/** 待确认类型：risk=命中风险管控（缺省）；skuName=SKU名称超长需确认后修改（仅淘宝/京麦平台校验） */
+export type ConfirmKind = 'risk' | 'skuName';
 /** 风险管控失败原因（校验管控商品节点命中禁止上架商品） */
 export const RISK_CTRL_REASON = '命中我司风险管控商品，该商品禁止上架';
+/** SKU 名称字数上限：超出即卡在商品发布店铺节点等待确认 */
+export const SKU_NAME_LIMIT = 20;
+/** SKU名称超长待确认原因 */
+export const SKU_NAME_REASON = 'SKU名称超出平台字数上限，请确认后修改';
+/** SKU名称超长待确认被拒绝后的失败原因 */
+export const SKU_NAME_REJECT_REASON = 'SKU名称超出平台字数上限，已拒绝发布';
 /** 任务类型标签色：批次列表/详情列表/钻入头部三处同口径 */
 export const TYPE_COLOR: Record<string, string> = {
   商品发布: '#1f9d55',
@@ -788,6 +974,15 @@ export interface ShopResult {
   endTime: string;
 }
 
+/** 待确认任务的 SKU 规格项：name 可在编辑弹窗内修改（保存后任务仍停留待确认） */
+export interface TaskSku {
+  id: number;
+  /** 规格（颜色/尺码等，只读） */
+  spec: string;
+  /** SKU 名称（可编辑，超出 SKU_NAME_LIMIT 需缩短） */
+  name: string;
+}
+
 export interface SubTask {
   id: number;
   /** 全局唯一任务ID：任务中心列表/详情 与 个人商品库-关联发布任务抽屉 联动展示（字符串避免 18 位雪花ID 精度丢失） */
@@ -810,6 +1005,10 @@ export interface SubTask {
   verify?: { total: number; pass: number; fail: number; pending: number };
   /** 风险说明（confirm）：弹窗展示 */
   riskReason?: string;
+  /** 待确认类型（缺省=风险管控）：skuName 类型操作列提供「编辑」修改 SKU 名称 */
+  confirmKind?: ConfirmKind;
+  /** SKU 名称清单（confirmKind=skuName）：编辑弹窗数据源 */
+  skus?: TaskSku[];
   /** 一品一店一任务：单店发布结果集（长度恒为 1） */
   shops: ShopResult[];
   startTime: string;
@@ -1410,6 +1609,62 @@ const EXTRA_TYPES: {
   });
 }
 
+/* ---- SKU名称超长待确认种子：仅淘宝/京麦两平台发布校验 SKU 名称字数，卡在商品发布店铺节点等待确认（操作列 编辑＋通过/拒绝） ---- */
+const SKU_NAME_SHOPS: { platform: string; shops: string[] }[] = [
+  { platform: '淘宝', shops: ['小二的店铺', '小二女装店'] },
+  { platform: '京麦', shops: ['Funion京麦自营店', '京麦百货联营店'] },
+];
+const SKU_SPECS = ['黑色 均码', '白色 均码', '红色 L码', '蓝色 XL码'];
+/* 半数规格拼接营销后缀超出上限，需在编辑弹窗内缩短后再点通过 */
+const buildTaskSkus = (p: { name: string }, seed: number): TaskSku[] =>
+  SKU_SPECS.map((spec, k) => ({
+    id: k,
+    spec,
+    name: (seed + k) % 2 === 0 ? `${p.name} ${spec} 厂家直发` : `${p.name.slice(0, 6)} ${spec}`,
+  }));
+{
+  let taskNo = 2244605769230700;
+  const subs: SubTask[] = [];
+  SKU_NAME_SHOPS.forEach((g, gi) => {
+    g.shops.forEach((shop, si) => {
+      const p = wcProducts[(gi * 2 + si) % wcProducts.length];
+      subs.push({
+        id: subs.length,
+        taskId: String(taskNo++),
+        templateNo: `V0913-${String(subs.length + 1).padStart(2, '0')}`,
+        name: p.name,
+        thumb: p.thumb,
+        linkId: p.linkId,
+        publisher: '陈葛豪',
+        status: 'confirm',
+        confirmKind: 'skuName',
+        skus: buildTaskSkus(p, gi + si),
+        verify: { total: 4, pass: 4, fail: 0, pending: 0 },
+        shops: [{ platform: g.platform, shop, status: 'queued', reason: '', retried: false, startTime: '', endTime: '' }],
+        startTime: '',
+        endTime: '',
+      });
+    });
+  });
+  parentTasks.push({
+    id: 9300,
+    creator: '陈葛豪',
+    createTime: `${TC_TODAY} 09:36:12`,
+    type: '商品发布',
+    status: 'running',
+    channel: '智能',
+    pubWay: '蜂联发布',
+    shops: subs.length,
+    links: subs.length,
+    success: 0,
+    failed: 0,
+    running: 0,
+    startTime: '',
+    endTime: '',
+    subs,
+  });
+}
+
 /** 批次聚合闭环：状态/起止时间/成功失败执行中计数全部由子任务推导——已完成必有结束时间，未开始必无开始时间 */
 const TERMINAL_SUB: SubStatus[] = ['success', 'failed'];
 export function syncParentAgg(p: ParentTask): void {
@@ -1432,6 +1687,7 @@ export function confirmSub(sub: SubTask): void {
   const parent = parentTasks.find((p) => p.subs.includes(sub));
   sub.status = 'running';
   sub.riskReason = undefined;
+  sub.confirmKind = undefined;
   /* 通过：校验管控商品节点全部通过，任务进入下一步 */
   if (sub.verify) sub.verify = { ...sub.verify, pass: sub.verify.total, fail: 0, pending: 0 };
   sub.startTime = sub.startTime || nowStr();
@@ -1451,24 +1707,41 @@ export function confirmSub(sub: SubTask): void {
   }, 1200);
 }
 
-/** 待确认-拒绝发布：审核拒绝后校验管控商品节点失败，任务执行失败（失败类型 风险管控） */
+/** 待确认-拒绝发布：风控类失败在校验管控商品节点；SKU名称超长类失败在商品发布店铺节点（店铺级原因） */
 export function rejectSub(sub: SubTask): void {
   if (sub.status !== 'confirm') return;
   const parent = parentTasks.find((p) => p.subs.includes(sub));
   const t = `${TC_TODAY} ${new Date().toTimeString().slice(0, 8)}`;
+  const skuKind = sub.confirmKind === 'skuName';
   sub.status = 'failed';
-  sub.failStep = 1;
-  sub.verify = { total: sub.verify?.total ?? 4, pass: sub.verify?.pass ?? 0, fail: Math.max(1, sub.verify?.fail ?? 0), pending: 0 };
-  sub.riskReason = RISK_CTRL_REASON;
+  sub.failStep = skuKind ? undefined : 1;
+  if (!skuKind) {
+    sub.verify = { total: sub.verify?.total ?? 4, pass: sub.verify?.pass ?? 0, fail: Math.max(1, sub.verify?.fail ?? 0), pending: 0 };
+    sub.riskReason = RISK_CTRL_REASON;
+  }
+  sub.confirmKind = undefined;
   sub.startTime = sub.startTime || t;
   sub.endTime = t;
   sub.shops.forEach((sh) => {
     sh.status = 'failed';
-    sh.reason = '';
+    sh.reason = skuKind ? SKU_NAME_REJECT_REASON : '';
     sh.startTime = sh.startTime || t;
     sh.endTime = t;
   });
   if (parent) syncParentAgg(parent);
+}
+
+/** SKU名称超长待确认-保存修改：仅回写勾选项名称，任务仍停留待确认（需再点通过才继续发布）；返回实际改动条数 */
+export function saveSkuNames(sub: SubTask, names: Record<number, string>): number {
+  let n = 0;
+  sub.skus?.forEach((s) => {
+    const v = names[s.id];
+    if (v !== undefined && v !== s.name) {
+      s.name = v;
+      n++;
+    }
+  });
+  return n;
 }
 
 /** 重试/重新发布：失败店铺（或未触达店铺）重跑→成功，并同步更新所属批次聚合（任务中心与关联发布任务抽屉联动） */
@@ -1563,8 +1836,6 @@ export interface PubStrategy {
   pubMethod: string;
   /** 策略定义的发布方式：蜂联发布 / 插件发布 */
   pubWay: string;
-  /** 策略是否使用优惠券：是则在发布到第二步按店铺选择对应券 */
-  useCoupon: '是' | '否';
   profitMode: string;
   profitRate: string;
   promote: string;
@@ -1576,10 +1847,10 @@ export interface PubStrategy {
 }
 export const PUB_NO_STRATEGY = '不使用策略发布';
 export const PUB_STRATEGIES: PubStrategy[] = [
-  { name: '13245', platform: '淘宝', pubMethod: '放入仓库', pubWay: '插件发布', useCoupon: '否', profitMode: '控利润率', profitRate: '1%', promote: '-', bidMode: '-', bidTarget: '-', roi: '-', budgetType: '-', dailyBudget: '-' },
-  { name: '8801', platform: '淘宝', pubMethod: '直接上架', pubWay: '蜂联发布', useCoupon: '是', profitMode: '控利润率', profitRate: '5%', promote: '是', bidMode: '控投产比', bidTarget: '点击量', roi: '2.5', budgetType: '每日预算', dailyBudget: '100元' },
-  { name: '6603', platform: '视频号', pubMethod: '直接上架', pubWay: '蜂联发布', useCoupon: '否', profitMode: '控利润率', profitRate: '3%', promote: '-', bidMode: '-', bidTarget: '-', roi: '-', budgetType: '-', dailyBudget: '-' },
-  { name: '5508', platform: '京麦', pubMethod: '放入仓库', pubWay: '插件发布', useCoupon: '是', profitMode: '控利', profitRate: '6元', promote: '-', bidMode: '-', bidTarget: '-', roi: '-', budgetType: '-', dailyBudget: '-' },
+  { name: '13245', platform: '淘宝', pubMethod: '放入仓库', pubWay: '插件发布', profitMode: '控利润率', profitRate: '1%', promote: '-', bidMode: '-', bidTarget: '-', roi: '-', budgetType: '-', dailyBudget: '-' },
+  { name: '8801', platform: '淘宝', pubMethod: '直接上架', pubWay: '蜂联发布', profitMode: '控利润率', profitRate: '5%', promote: '是', bidMode: '控投产比', bidTarget: '点击量', roi: '2.5', budgetType: '每日预算', dailyBudget: '100元' },
+  { name: '6603', platform: '视频号', pubMethod: '直接上架', pubWay: '蜂联发布', profitMode: '控利润率', profitRate: '3%', promote: '-', bidMode: '-', bidTarget: '-', roi: '-', budgetType: '-', dailyBudget: '-' },
+  { name: '5508', platform: '京麦', pubMethod: '放入仓库', pubWay: '插件发布', profitMode: '控利', profitRate: '6元', promote: '-', bidMode: '-', bidTarget: '-', roi: '-', budgetType: '-', dailyBudget: '-' },
 ];
 
 export interface PubShop {
@@ -1864,53 +2135,34 @@ const OV_TREND_TAIL: { d: string; pub: number; success: number }[] = [
   { d: '09-09', pub: 128, success: 118 },
 ];
 export const OV_TREND = [...OV_TREND_HEAD, ...OV_TREND_TAIL];
-/** 扩展段逐日拆分：五平台固定占比、快手兜底余数，保证逐日合计与 OV_TREND 总口径对齐 */
-const splitDay = (pub: number, success: number) => {
-  const pt = Math.round(pub * 0.28);
-  const pm = Math.round(pub * 0.23);
-  const pp = Math.round(pub * 0.19);
-  const pd = Math.round(pub * 0.16);
-  const st = Math.round(success * 0.28);
-  const sm = Math.round(success * 0.23);
-  const sp = Math.round(success * 0.19);
-  const sd = Math.round(success * 0.16);
-  return {
-    淘宝: { pub: pt, success: st },
-    天猫: { pub: pm, success: sm },
-    拼多多: { pub: pp, success: sp },
-    抖音: { pub: pd, success: sd },
-    快手: { pub: pub - pt - pm - pp - pd, success: success - st - sm - sp - sd },
-  };
+/** 概览·近 30 日发布趋势平台拆分：页内平台口径仅视频号/淘宝，逐日按固定占比拆分、淘宝兜底余数，两平台逐日求和等于 OV_TREND 总口径 */
+export const OV_TREND_BY_PLAT: Record<'视频号' | '淘宝', { pub: number; success: number }[]> = {
+  视频号: OV_TREND.map((t) => ({ pub: Math.round(t.pub * 0.45), success: Math.round(t.success * 0.45) })),
+  淘宝: OV_TREND.map((t) => ({ pub: t.pub - Math.round(t.pub * 0.45), success: t.success - Math.round(t.success * 0.45) })),
 };
-/** 概览·近 30 日发布趋势分平台拆分（尾段 14 日为逐日实录，头段 16 日由 splitDay 生成；五平台逐日合计与 OV_TREND 总口径对齐，供趋势图平台维度切换） */
-const BY_PLAT_TAIL: Record<string, { pub: number; success: number }[]> = {
-  淘宝: [{ pub: 24, success: 22 }, { pub: 25, success: 23 }, { pub: 27, success: 25 }, { pub: 23, success: 21 }, { pub: 26, success: 24 }, { pub: 28, success: 26 }, { pub: 25, success: 23 }, { pub: 26, success: 24 }, { pub: 28, success: 26 }, { pub: 24, success: 22 }, { pub: 30, success: 28 }, { pub: 25, success: 23 }, { pub: 31, success: 28 }, { pub: 34, success: 31 }],
-  天猫: [{ pub: 20, success: 18 }, { pub: 21, success: 19 }, { pub: 23, success: 21 }, { pub: 19, success: 17 }, { pub: 22, success: 20 }, { pub: 24, success: 22 }, { pub: 21, success: 20 }, { pub: 22, success: 20 }, { pub: 24, success: 22 }, { pub: 20, success: 18 }, { pub: 26, success: 24 }, { pub: 21, success: 20 }, { pub: 26, success: 24 }, { pub: 29, success: 27 }],
-  拼多多: [{ pub: 16, success: 15 }, { pub: 17, success: 16 }, { pub: 18, success: 17 }, { pub: 15, success: 14 }, { pub: 17, success: 16 }, { pub: 19, success: 18 }, { pub: 16, success: 15 }, { pub: 18, success: 16 }, { pub: 20, success: 19 }, { pub: 16, success: 14 }, { pub: 22, success: 21 }, { pub: 17, success: 16 }, { pub: 22, success: 20 }, { pub: 25, success: 23 }],
-  抖音: [{ pub: 14, success: 13 }, { pub: 15, success: 14 }, { pub: 16, success: 15 }, { pub: 13, success: 12 }, { pub: 15, success: 14 }, { pub: 17, success: 16 }, { pub: 14, success: 13 }, { pub: 16, success: 15 }, { pub: 18, success: 17 }, { pub: 15, success: 13 }, { pub: 19, success: 18 }, { pub: 15, success: 14 }, { pub: 20, success: 18 }, { pub: 22, success: 20 }],
-  快手: [{ pub: 12, success: 11 }, { pub: 13, success: 12 }, { pub: 14, success: 13 }, { pub: 11, success: 10 }, { pub: 13, success: 12 }, { pub: 14, success: 13 }, { pub: 12, success: 11 }, { pub: 14, success: 13 }, { pub: 14, success: 13 }, { pub: 13, success: 12 }, { pub: 15, success: 14 }, { pub: 12, success: 11 }, { pub: 15, success: 14 }, { pub: 18, success: 17 }],
+/** 概览·近 30 日商品下架趋势：逐日下架商品数（日期与 OV_TREND 同源对齐，总口径不随时间窗口变化的存量语义无关，属流量口径）；
+    平台拆分按视频号/淘宝固定占比，逐日两平台求和等于总口径 */
+const OV_OFF_VALUES = [9, 12, 7, 14, 10, 6, 11, 13, 8, 15, 10, 7, 12, 9, 16, 11, 8, 13, 10, 6, 14, 12, 9, 17, 11, 8, 13, 10, 15, 12];
+export const OV_OFFSHELF: { d: string; n: number }[] = OV_TREND.map((t, i) => ({ d: t.d, n: OV_OFF_VALUES[i] }));
+export const OV_OFFSHELF_BY_PLAT: Record<'视频号' | '淘宝', { d: string; n: number }[]> = {
+  视频号: OV_OFFSHELF.map((x) => ({ d: x.d, n: Math.round(x.n * 0.4) })),
+  淘宝: OV_OFFSHELF.map((x) => ({ d: x.d, n: x.n - Math.round(x.n * 0.4) })),
 };
-export const OV_TREND_BY_PLAT: Record<string, { pub: number; success: number }[]> = Object.fromEntries(
-  Object.keys(BY_PLAT_TAIL).map((p) => [
-    p,
-    [...OV_TREND_HEAD.map((x) => splitDay(x.pub, x.success)[p as keyof ReturnType<typeof splitDay>]), ...BY_PLAT_TAIL[p]],
-  ]),
-);
-/** 概览·个人贡献榜（今日口径：全员展示不截断，按发布 ID 件数降序；合计与 OV_TODAY 同源对齐：ids=128=ok118+bad10；发品与任务同义仅留发布总数 ids；split 为平台维度拆分，视频号+淘宝逐行求和等于行合计） */
+/** 概览·个人贡献榜（今日口径：全员展示不截断，按发布 ID 件数降序；合计与 OV_TODAY 同源对齐：ids=128=ok118+bad10；发品与任务同义仅留发布总数 ids；split 为平台维度拆分，视频号+淘宝逐行求和等于行合计；master=维护母链接数，来源拆为渠道（mSrc：竞品导入+上品推荐+市场商机）与平台名（mPlat：淘宝+视频号+京麦），mSrc 三渠道 + mPlat 三平台 = master 闭合，全局平台口径取 mPlat 中视频号/淘宝子集） */
 export interface OvMemberStat { ids: number; ok: number; bad: number }
-export interface OvMemberRow { name: string; group: string; ids: number; ok: number; bad: number; split: Record<'视频号' | '淘宝', OvMemberStat> }
+export interface OvMemberRow { name: string; group: string; ids: number; ok: number; bad: number; split: Record<'视频号' | '淘宝', OvMemberStat>; master: number; mSrc: Record<'竞品导入' | '上品推荐' | '市场商机', number>; mPlat: Record<'淘宝' | '视频号' | '京麦', number> }
 export const OV_MEMBER_RANK: OvMemberRow[] = [
-  { name: '陈默', group: '运营A组', ids: 30, ok: 28, bad: 2, split: { 视频号: { ids: 12, ok: 11, bad: 1 }, 淘宝: { ids: 18, ok: 17, bad: 1 } } },
-  { name: '林悦', group: '运营A组', ids: 24, ok: 22, bad: 2, split: { 视频号: { ids: 10, ok: 9, bad: 1 }, 淘宝: { ids: 14, ok: 13, bad: 1 } } },
-  { name: '周舟', group: '运营B组', ids: 20, ok: 18, bad: 2, split: { 视频号: { ids: 8, ok: 7, bad: 1 }, 淘宝: { ids: 12, ok: 11, bad: 1 } } },
-  { name: '吴桐', group: '运营B组', ids: 16, ok: 15, bad: 1, split: { 视频号: { ids: 6, ok: 6, bad: 0 }, 淘宝: { ids: 10, ok: 9, bad: 1 } } },
-  { name: '郑楠', group: '选品组', ids: 12, ok: 11, bad: 1, split: { 视频号: { ids: 5, ok: 4, bad: 1 }, 淘宝: { ids: 7, ok: 7, bad: 0 } } },
-  { name: '孙倩', group: '运营A组', ids: 8, ok: 6, bad: 2, split: { 视频号: { ids: 3, ok: 2, bad: 1 }, 淘宝: { ids: 5, ok: 4, bad: 1 } } },
-  { name: '何静', group: '运营B组', ids: 6, ok: 6, bad: 0, split: { 视频号: { ids: 2, ok: 2, bad: 0 }, 淘宝: { ids: 4, ok: 4, bad: 0 } } },
-  { name: '苏芮', group: '运营C组', ids: 4, ok: 4, bad: 0, split: { 视频号: { ids: 2, ok: 2, bad: 0 }, 淘宝: { ids: 2, ok: 2, bad: 0 } } },
-  { name: '唐薇', group: '选品组', ids: 3, ok: 3, bad: 0, split: { 视频号: { ids: 1, ok: 1, bad: 0 }, 淘宝: { ids: 2, ok: 2, bad: 0 } } },
-  { name: '罗成', group: '运营C组', ids: 3, ok: 3, bad: 0, split: { 视频号: { ids: 2, ok: 2, bad: 0 }, 淘宝: { ids: 1, ok: 1, bad: 0 } } },
-  { name: '冯雪', group: '运营A组', ids: 2, ok: 2, bad: 0, split: { 视频号: { ids: 1, ok: 1, bad: 0 }, 淘宝: { ids: 1, ok: 1, bad: 0 } } },
+  { name: '陈默', group: '运营A组', ids: 30, ok: 28, bad: 2, split: { 视频号: { ids: 12, ok: 11, bad: 1 }, 淘宝: { ids: 18, ok: 17, bad: 1 } }, master: 46, mSrc: { 竞品导入: 8, 上品推荐: 6, 市场商机: 4 }, mPlat: { 淘宝: 14, 视频号: 9, 京麦: 5 } },
+  { name: '林悦', group: '运营A组', ids: 24, ok: 22, bad: 2, split: { 视频号: { ids: 10, ok: 9, bad: 1 }, 淘宝: { ids: 14, ok: 13, bad: 1 } }, master: 38, mSrc: { 竞品导入: 7, 上品推荐: 5, 市场商机: 3 }, mPlat: { 淘宝: 11, 视频号: 8, 京麦: 4 } },
+  { name: '周舟', group: '运营B组', ids: 20, ok: 18, bad: 2, split: { 视频号: { ids: 8, ok: 7, bad: 1 }, 淘宝: { ids: 12, ok: 11, bad: 1 } }, master: 31, mSrc: { 竞品导入: 6, 上品推荐: 4, 市场商机: 3 }, mPlat: { 淘宝: 9, 视频号: 6, 京麦: 3 } },
+  { name: '吴桐', group: '运营B组', ids: 16, ok: 15, bad: 1, split: { 视频号: { ids: 6, ok: 6, bad: 0 }, 淘宝: { ids: 10, ok: 9, bad: 1 } }, master: 25, mSrc: { 竞品导入: 5, 上品推荐: 3, 市场商机: 2 }, mPlat: { 淘宝: 7, 视频号: 5, 京麦: 3 } },
+  { name: '郑楠', group: '选品组', ids: 12, ok: 11, bad: 1, split: { 视频号: { ids: 5, ok: 4, bad: 1 }, 淘宝: { ids: 7, ok: 7, bad: 0 } }, master: 19, mSrc: { 竞品导入: 4, 上品推荐: 3, 市场商机: 2 }, mPlat: { 淘宝: 5, 视频号: 3, 京麦: 2 } },
+  { name: '孙倩', group: '运营A组', ids: 8, ok: 6, bad: 2, split: { 视频号: { ids: 3, ok: 2, bad: 1 }, 淘宝: { ids: 5, ok: 4, bad: 1 } }, master: 14, mSrc: { 竞品导入: 3, 上品推荐: 2, 市场商机: 1 }, mPlat: { 淘宝: 4, 视频号: 2, 京麦: 2 } },
+  { name: '何静', group: '运营B组', ids: 6, ok: 6, bad: 0, split: { 视频号: { ids: 2, ok: 2, bad: 0 }, 淘宝: { ids: 4, ok: 4, bad: 0 } }, master: 10, mSrc: { 竞品导入: 2, 上品推荐: 2, 市场商机: 1 }, mPlat: { 淘宝: 3, 视频号: 1, 京麦: 1 } },
+  { name: '苏芮', group: '运营C组', ids: 4, ok: 4, bad: 0, split: { 视频号: { ids: 2, ok: 2, bad: 0 }, 淘宝: { ids: 2, ok: 2, bad: 0 } }, master: 7, mSrc: { 竞品导入: 2, 上品推荐: 1, 市场商机: 1 }, mPlat: { 淘宝: 1, 视频号: 1, 京麦: 1 } },
+  { name: '唐薇', group: '选品组', ids: 3, ok: 3, bad: 0, split: { 视频号: { ids: 1, ok: 1, bad: 0 }, 淘宝: { ids: 2, ok: 2, bad: 0 } }, master: 5, mSrc: { 竞品导入: 1, 上品推荐: 1, 市场商机: 1 }, mPlat: { 淘宝: 1, 视频号: 1, 京麦: 0 } },
+  { name: '罗成', group: '运营C组', ids: 3, ok: 3, bad: 0, split: { 视频号: { ids: 2, ok: 2, bad: 0 }, 淘宝: { ids: 1, ok: 1, bad: 0 } }, master: 4, mSrc: { 竞品导入: 1, 上品推荐: 1, 市场商机: 0 }, mPlat: { 淘宝: 1, 视频号: 1, 京麦: 0 } },
+  { name: '冯雪', group: '运营A组', ids: 2, ok: 2, bad: 0, split: { 视频号: { ids: 1, ok: 1, bad: 0 }, 淘宝: { ids: 1, ok: 1, bad: 0 } }, master: 3, mSrc: { 竞品导入: 1, 上品推荐: 0, 市场商机: 0 }, mPlat: { 淘宝: 1, 视频号: 1, 京麦: 0 } },
 ];
 /** 概览·店铺发布榜 TOP5（今日发品件数与成功率；platform 与店铺池口径一致） */
 export const OV_SHOP_RANK: { shop: string; platform: string; pub: number; rate: number }[] = [

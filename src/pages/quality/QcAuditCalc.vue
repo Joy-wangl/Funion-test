@@ -4,10 +4,13 @@ import { computed, ref } from 'vue';
 import {
   AUDIT_SAMPLE,
   DEFAULT_WEIGHTS,
+  DIM_COLOR,
   PLATFORM_RULES,
   dimScoreOf,
   gradeOf,
+  hasRetiredInd,
   scoreOf,
+  syncIndMeta,
   totalScoreOf,
   type AuditDim,
   type AuditWeights,
@@ -17,7 +20,15 @@ const KEY = 'funion:auditWeights';
 const loadWeights = (): AuditWeights => {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as AuditWeights;
+    if (raw) {
+      const parsed = JSON.parse(raw) as AuditWeights;
+      /* 存档含已摘除指标（如咨询订单售后转化·质量）＝口径过期：整份回退默认，保证示例计算与权重配置闭环 */
+      if (!hasRetiredInd(parsed)) {
+        /* 名称/口径以代码为准回盖，旧存档不会残留拆分前的售后单率口径 */
+        syncIndMeta(parsed.indicators, DEFAULT_WEIGHTS.indicators);
+        return parsed;
+      }
+    }
   } catch { /* 回退默认 */ }
   return structuredClone(DEFAULT_WEIGHTS);
 };
@@ -42,14 +53,14 @@ const total = computed(() => totalScoreOf(weights.value, metrics.value) ?? 0);
 const totalRounded = computed(() => Math.round(total.value));
 const grade = computed(() => gradeOf(totalRounded.value));
 
-interface IndRow { key: string; name: string; src: string; v: number; full: number; zero: number; s: number; w: number; weighted: number }
+interface IndRow { key: string; name: string; cal: string; src: string; v: number; full: number; zero: number; s: number; w: number; weighted: number }
 const rowsByDim = computed(() => {
   const m: Record<string, IndRow[]> = {};
   for (const ind of weights.value.indicators) {
     const v = metrics.value[ind.key];
     if (v == null) continue;
     const s = scoreOf(v, ind.fullLine, ind.zeroLine);
-    (m[ind.dim] ??= []).push({ key: ind.key, name: ind.name, src: ind.src, v, full: ind.fullLine, zero: ind.zeroLine, s, w: ind.weight, weighted: Math.round(s * ind.weight) / 10 });
+    (m[ind.dim] ??= []).push({ key: ind.key, name: ind.name, cal: ind.caliber ?? '', src: ind.src, v, full: ind.fullLine, zero: ind.zeroLine, s, w: ind.weight, weighted: Math.round(s * ind.weight) / 10 });
   }
   return m;
 });
@@ -60,7 +71,7 @@ const RADAR_AXES = [
   { key: 'prod-prerefund', label: '发货后退款' },
   { key: 'logi-badrate', label: '物流差评' },
   { key: 'logi-chat', label: '会话物流' },
-  { key: 'serv-after', label: '售后单率' },
+  { key: 'prod-after', label: '商品售后' },
   { key: 'serv-badrate', label: '服务差评' },
 ];
 const CX = 150;
@@ -95,7 +106,9 @@ const GRADES = [
 <template>
   <div class="qc-head qc-head-col">
     <div class="qc-title">计算说明</div>
-    <div class="qc-pm-sub">总分 = Σ(维度分 × 维度权重%) · 维度分 = Σ(指标得分 × 指标权重%) · 指标得分 = 实际值按满分线/零分线线性折算</div>
+    <div class="qc-pm-sub">维度分计算方式：（指标得分1 × 维度内权重1 + 指标得分2 × 维度内权重2 + …）÷ 维度内权重合计</div>
+    <div class="qc-pm-sub">单指标计算方式：（零分线 − 实际值）÷（零分线 − 满分线）× 100；实际值 ≤ 满分线按 100 分、≥ 零分线按 0 分</div>
+    <div class="qc-pm-sub">总分计算方式：（维度分1 × 总分权重1 + 维度分2 × 总分权重2 + …）÷ 维度权重合计</div>
   </div>
   <div class="qc-au-wrap">
     <div class="qc-au-grid">
@@ -128,8 +141,9 @@ const GRADES = [
         <table class="qc-au-tbl">
           <thead>
             <tr>
+              <th style="width: 92px">维度</th>
+              <th style="width: 168px">数据来源</th>
               <th>指标</th>
-              <th style="width: 84px">来源</th>
               <th style="width: 100px">实际值</th>
               <th style="width: 70px">满分线</th>
               <th style="width: 70px">零分线</th>
@@ -141,14 +155,17 @@ const GRADES = [
           <tbody>
             <template v-for="dc in dimCalc" :key="dc.d">
               <tr class="qc-au-dimrow">
+                <td :rowspan="(rowsByDim[dc.d]?.length ?? 0) + 1" class="qc-au-dimcell">
+                  <span class="qc-au-dimchip"><i :style="{ background: DIM_COLOR[dc.d] }"></i>{{ dimCn[dc.d] }}</span>
+                </td>
                 <td colspan="8">
-                  <b>{{ dimCn[dc.d] }}</b>
-                  <span class="qc-au-dimrow-sub">维度分 <b>{{ dc.score }}</b> · 总分权重 {{ dc.w }}% · 加权 {{ dc.weighted }}</span>
+                  <b>维度分 {{ dc.score }}</b>
+                  <span class="qc-au-dimrow-sub">总分权重 {{ dc.w }}% · 加权 {{ dc.weighted }}</span>
                 </td>
               </tr>
-              <tr v-for="r in rowsByDim[dc.d]" :key="r.name">
-                <td>{{ r.name }}</td>
+              <tr v-for="r in rowsByDim[dc.d]" :key="r.key">
                 <td><span class="qc-au-src">{{ r.src }}</span></td>
+                <td>{{ r.name }}<span v-if="r.cal" class="qc-au-ind-cal">{{ r.cal }}</span></td>
                 <td class="qc-au-mono">
                   <div class="qc-au-vcell">
                     <input class="qc-au-num sm" type="number" min="0" step="0.1" :value="r.v" @input="setMetric(r.key, Number(($event.target as HTMLInputElement).value))">
@@ -163,7 +180,7 @@ const GRADES = [
               </tr>
             </template>
             <tr class="qc-au-totalrow">
-              <td colspan="6">稽查总分 = {{ dimCalc.map((d) => `${d.score}×${d.w}%`).join(' + ') }}</td>
+              <td colspan="7">稽查总分 = {{ dimCalc.map((d) => `${d.score}×${d.w}%`).join(' + ') }}</td>
               <td colspan="2" class="qc-au-mono">
                 <b :style="{ color: grade.color }">{{ total }} ≈ {{ totalRounded }}</b>
                 <span class="qc-au-tag" :style="{ background: `${grade.color}1a`, color: grade.color }">{{ grade.name }}</span>

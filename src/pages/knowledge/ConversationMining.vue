@@ -391,14 +391,16 @@ const emit = defineEmits<{ 'go-goods-kb': [] }>();
 
           <div class="sc2-cards">
             <section v-for="it in visibleItems" :key="it.key" class="sc2-sub-card">
-              <div class="sc2-sc-head">
+              <div class="sc2-sc-head cm-head">
                 <b :title="it.name">{{ it.name }}</b>
-                <span class="cm-state" :class="it.status === '已补充' ? 'ok' : 'wait'">{{ it.status }}</span>
-                <span v-if="it.status === '待补充'" class="sc2-sc-ops cm-ops-row">
-                  <a class="kb-link" href="#" @click.prevent="addKnowledge(it)">一键新增知识</a>
-                  <a v-if="!it.product" class="kb-link" href="#" @click.prevent="addScene(it)">一键新增场景</a>
+                <span class="cm-head-extra">
+                  <span v-if="it.status === '待补充'" class="cm-actions">
+                    <a class="kb-link" href="#" @click.prevent="addKnowledge(it)">一键新增知识</a>
+                    <a v-if="!it.product" class="kb-link" href="#" @click.prevent="addScene(it)">一键新增场景</a>
+                  </span>
+                  <span v-else class="cm-filled">{{ it.filled }}</span>
                 </span>
-                <span v-else class="cm-filled">{{ it.filled }}</span>
+                <span class="cm-state" :class="it.status === '已补充' ? 'ok' : 'wait'">{{ it.status }}</span>
               </div>
               <p class="cm-item-meta">
                 <span>{{ it.sub }}</span>

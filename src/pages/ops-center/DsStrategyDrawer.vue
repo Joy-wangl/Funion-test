@@ -2,10 +2,10 @@
 import { computed, ref, watch } from 'vue';
 import { pushToast } from '../../components/toast';
 import BubbleSelect from '../../components/BubbleSelect.vue';
-import { DS_COND_METRICS, DS_CUT_METRICS, DS_COND_OPS, type DsCond, type DsStrategy } from './strategyData';
+import { DS_COND_METRICS, DS_CUT_METRICS, DS_COND_OPS, DS_PERIODS, type DsCond, type DsStrategy } from './strategyData';
 
 /** 动销策略（控价玩法）新建/详情抽屉：
- * 利润率设置 → 初始涨价（出单即涨） → 再涨价判断（观察后是否继续涨） → 降价判断（观察期内何时回退） → 回退规则 → 备注
+ * 利润率设置 → 初始涨价（出单即涨） → 再涨价判断（观察后是否继续涨） → 降价判断（观察期内何时回退）
  * 业务闭环：发布商品 → 观察出单 → 小幅涨价 → 继续观察销量/动销天数 → 满足条件再涨，否则触发降价 → 循环直至退出。
  */
 const props = defineProps<{ model: DsStrategy | null }>();
@@ -18,48 +18,43 @@ interface DsForm {
   floorRate: string;
   targetRate: string;
   stepRate: string;
+  risePeriod: string;
   riseConds: DsCond[];
+  cutPeriod: string;
   cutConds: DsCond[];
-  observeDays: string;
-  rollbackPct: string;
-  zeroTimeoutDays: string;
-  remark: string;
 }
-/* 再涨价判断默认行：销量涨幅(%) + 动销天数；移除调价间隔，避免与回退规则里的观察期冲突 */
+/* 再涨价判断默认：首行固定观察周期 + 销量涨幅(%) / 动销天数 */
 const defaultConds = (): DsCond[] => [
   { conj: '且', metric: '销量涨幅', op: '≥', val: '10', unit: '%' },
   { conj: '且', metric: '动销天数', op: '≥', val: '2', unit: '天' },
 ];
-/* 降价判断默认行：无订单天数 / 销量降幅(%) / 无动销天数，任一触发即回退 */
+/* 降价判断默认：销量降幅(%) / 无动销天数，任一触发即回退 */
 const defaultCutConds = (): DsCond[] => [
-  { conj: '且', metric: '无订单天数', op: '≥', val: '2', unit: '天' },
-  { conj: '或', metric: '销量降幅', op: '≥', val: '30', unit: '%' },
-  { conj: '或', metric: '无动销天数', op: '≥', val: '3', unit: '天' },
+  { conj: '且', metric: '销量降幅', op: '≥', val: '30', unit: '%' },
+  { conj: '或', metric: '无动销天数', op: '≥', val: '2', unit: '天' },
 ];
 const DEFAULTS: DsForm = {
   name: '',
   floorRate: '0',
   targetRate: '20',
   stepRate: '2',
+  risePeriod: DS_PERIODS[0],
   riseConds: defaultConds(),
+  cutPeriod: DS_PERIODS[0],
   cutConds: defaultCutConds(),
-  observeDays: '3',
-  rollbackPct: '30',
-  zeroTimeoutDays: '10',
-  remark: '',
 };
 const form = ref<DsForm>({ ...DEFAULTS, riseConds: defaultConds(), cutConds: defaultCutConds() });
 const errs = ref<Record<string, string | undefined>>({});
 const pick = (m: DsStrategy): DsForm => ({
   name: m.name, floorRate: m.floorRate, targetRate: m.targetRate, stepRate: m.stepRate,
-  riseConds: m.riseConds.map((c) => ({ ...c })), cutConds: m.cutConds.map((c) => ({ ...c })),
-  observeDays: m.observeDays, rollbackPct: m.rollbackPct, zeroTimeoutDays: m.zeroTimeoutDays, remark: m.remark,
+  risePeriod: m.risePeriod, riseConds: m.riseConds.map((c) => ({ ...c })),
+  cutPeriod: m.cutPeriod, cutConds: m.cutConds.map((c) => ({ ...c })),
 });
 watch(() => props.model, (m) => {
   form.value = m ? pick(m) : { ...DEFAULTS, riseConds: defaultConds(), cutConds: defaultCutConds() };
   errs.value = {};
 }, { immediate: true });
-const REQ_NUM = ['floorRate', 'targetRate', 'stepRate', 'rollbackPct'] as const;
+const REQ_NUM = ['floorRate', 'targetRate', 'stepRate'] as const;
 const save = () => {
   const e: Record<string, string | undefined> = {};
   if (!form.value.name.trim()) e.name = '请输入策略名称';
@@ -75,7 +70,8 @@ const save = () => {
       if (c.metric.trim() === '' || c.val.trim() === '') { pushToast(`请完整填写${label}阈值`, 'error'); return; }
       const n = Number(c.val);
       if (Number.isNaN(n)) { pushToast(`${label}阈值必须为数字`, 'error'); return; }
-      if (n <= 0) { pushToast(`${label}中「${c.metric}」阈值必须大于 0`, 'error'); return; }
+      if (c.unit === '天' && n <= 0) { pushToast(`${label}中「${c.metric}」阈值不可为 0 或负数`, 'error'); return; }
+      if (c.unit !== '天' && n < 0) { pushToast(`${label}中「${c.metric}」阈值不可为负数`, 'error'); return; }
       if (!Number.isInteger(n) && (c.unit === '天' || c.unit === '件')) { pushToast(`${label}中「${c.metric}」必须是整数`, 'error'); return; }
       if (seen.has(c.metric)) { pushToast(`${label}中「${c.metric}」只能配置一次`, 'error'); return; }
       seen.add(c.metric);
@@ -87,6 +83,19 @@ const save = () => {
 
 /* 条件行：换指标时单位重置为默认；销量涨幅/降幅支持 %/件 切换；同组指标去重 */
 const condList = (which: 'rise' | 'cut') => (which === 'rise' ? form.value.riseConds : form.value.cutConds);
+/* 首行固定周期：rise/cut 各自独立选择 */
+const periodOf = (which: 'rise' | 'cut') => (which === 'rise' ? form.value.risePeriod : form.value.cutPeriod);
+const setPeriod = (which: 'rise' | 'cut', v: string) => { if (which === 'rise') form.value.risePeriod = v; else form.value.cutPeriod = v; };
+/* 输入即校验：天数不可为 0/负，涨幅降幅不可为负 */
+const condErr = (c: DsCond): string | undefined => {
+  const v = c.val.trim();
+  if (v === '') return undefined;
+  const n = Number(v);
+  if (Number.isNaN(n)) return '阈值必须为数字';
+  if (c.unit === '天' && n <= 0) return '天数不可为 0 或负数';
+  if (c.unit !== '天' && n < 0) return '数值不可为负数';
+  return undefined;
+};
 const metricWord = (which: 'rise' | 'cut') => (which === 'rise' ? DS_COND_METRICS : DS_CUT_METRICS);
 const metricUnits = (c: DsCond, which: 'rise' | 'cut') =>
   metricWord(which).find((m) => m.name === c.metric)?.units ?? [c.unit];
@@ -103,7 +112,10 @@ const canAddCond = (which: 'rise' | 'cut') => {
 const setCondMetric = (c: DsCond, name: string, which: 'rise' | 'cut') => {
   c.metric = name;
   c.unit = metricWord(which).find((m) => m.name === name)?.units[0] ?? '天';
+  if (!condOps(c).includes(c.op)) c.op = '≥';
 };
+/* 天数类指标非负：禁选 = / <，避免阈值落 0 无业务意义 */
+const condOps = (c: DsCond) => (c.unit === '天' ? DS_COND_OPS.filter((o) => o !== '=' && o !== '<') : DS_COND_OPS);
 const addCond = (which: 'rise' | 'cut') => {
   const ws = metricWord(which);
   const used = usedMetrics(which);
@@ -116,26 +128,20 @@ const removeCond = (which: 'rise' | 'cut', i: number) => condList(which).splice(
 const trimNum = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? v : String(parseFloat(v)));
 
 /* 数值行定义：label / 单位 / 必填（顺序与参考稿一致）；涨价条件走条件行不走此表 */
-type NumKey = 'floorRate' | 'targetRate' | 'stepRate' | 'observeDays' | 'rollbackPct' | 'zeroTimeoutDays';
+type NumKey = 'floorRate' | 'targetRate' | 'stepRate';
 interface NumRow { key: NumKey; label: string; unit: string; req?: boolean }
 const LADDER: NumRow[] = [
   { key: 'floorRate', label: '最低利润', unit: '%', req: true },
   { key: 'targetRate', label: '最高利润率', unit: '%', req: true },
   { key: 'stepRate', label: '每档涨幅', unit: '%', req: true },
 ];
-const BACK: NumRow[] = [
-  { key: 'observeDays', label: '调价后观察', unit: '天' },
-  { key: 'rollbackPct', label: '单次回退幅度', unit: '%', req: true },
-  { key: 'zeroTimeoutDays', label: '停止调价时限', unit: '天' },
-];
-/* 五段分区：利润率 / 初始涨价说明 / 再涨价判断 / 降价判断 / 回退规则 */
+/* 四段分区：利润率 / 初始涨价说明 / 再涨价判断 / 降价判断；回退规则区块已移除 */
 interface Sec { t: string; rows?: NumRow[]; conds?: 'rise' | 'cut'; desc?: string }
 const SECS: Sec[] = [
   { t: '利润率设置', rows: LADDER },
   { t: '初始涨价', desc: '商品发布后，一旦产生订单即按「每档涨幅」提升一档售价。' },
   { t: '再涨价判断', conds: 'rise', desc: '每次调价后观察指定天数：销量继续上升且达到设定的动销天数，则再涨一档。' },
-  { t: '降价判断', conds: 'cut', desc: '观察期内，若连续无订单、销量下滑或无动销天数达到阈值，则按「单次回退幅度」降价一档。' },
-  { t: '回退规则', rows: BACK, desc: '每次调价后均进入观察期；若超过停止调价时限仍未出单，则不再调价。' },
+  { t: '降价判断', conds: 'cut', desc: '观察期内，若销量下滑或无动销天数达到阈值，则降价一档。' },
 ];
 </script>
 
@@ -167,36 +173,50 @@ const SECS: Sec[] = [
 
         <div v-for="(sec, si) in SECS" :key="sec.t" class="ds-sec">
           <div class="ds-sec-t"><span v-if="sec.conds" class="ds-req">*</span>{{ sec.t }}</div>
-          <!-- 再涨价/降价判断：条件行模式（当/且 + 指标 + 运算符 + 阈值单位 + 删除），底部添加条件；详情态纯文本行 -->
+          <!-- 再涨价/降价判断：首行固定「固定周期」，其后条件行（且/或 + 指标 + 运算符 + 阈值单位 + 删除）；详情态纯文本行 -->
           <template v-if="sec.conds">
             <template v-if="readonly">
+              <div class="ds-cond-text">
+                <span class="ds-cond-conj">当</span>
+                <span>固定周期</span>
+                <span class="ds-cond-op">{{ periodOf(sec.conds) }}</span>
+              </div>
               <div v-for="(c, ci) in condList(sec.conds)" :key="ci" class="ds-cond-text">
-                <span class="ds-cond-conj">{{ ci === 0 ? '当' : c.conj }}</span>
+                <span class="ds-cond-conj">{{ c.conj }}</span>
                 <span>{{ c.metric }}</span>
                 <span class="ds-cond-op">{{ c.op }}</span>
                 <span>{{ trimNum(c.val) }}{{ c.unit }}</span>
               </div>
             </template>
             <div v-else class="mv-cond-rows">
-              <div v-for="(c, ci) in condList(sec.conds)" :key="ci" class="mv-cond-row">
-                <span v-if="ci === 0" class="mv-cond-when">当</span>
-                <BubbleSelect v-else class-name="sg-select" :options="['且', '或']" :value="c.conj" class="mv-cond-conj" @change="(v: string) => (c.conj = v as '且' | '或')" />
-                <BubbleSelect class-name="sg-select" :options="metricOptions(c, sec.conds!, ci).map((m) => m.name)" :value="c.metric" class="mv-cond-metric" @change="(v: string) => setCondMetric(c, v, sec.conds!)" />
-                <BubbleSelect class-name="sg-select" :options="DS_COND_OPS" :value="c.op" class="mv-cond-op" @change="(v: string) => (c.op = v)" />
-                <div class="mv-cond-val">
-                  <input v-model="c.val" inputmode="decimal" placeholder="阈值" />
-                  <BubbleSelect
-                    v-if="metricUnits(c, sec.conds!).length > 1"
-                    class-name="sg-select mv-cond-unitsel"
-                    :options="metricUnits(c, sec.conds!)"
-                    :value="c.unit"
-                    @change="(v: string) => (c.unit = v)"
-                  />
-                  <span v-else class="mv-cond-unit">{{ c.unit }}</span>
+              <div class="mv-cond-row">
+                <span class="mv-cond-when">当</span>
+                <span class="mv-period-label">固定周期</span>
+                <BubbleSelect class-name="sg-select" :options="[...DS_PERIODS]" :value="periodOf(sec.conds)" class="mv-cond-period" @change="(v: string) => setPeriod(sec.conds, v)" />
+              </div>
+              <div v-for="(c, ci) in condList(sec.conds)" :key="ci" class="mv-cond-item">
+                <div class="mv-cond-row">
+                  <BubbleSelect class-name="sg-select" :options="['且', '或']" :value="c.conj" class="mv-cond-conj" @change="(v: string) => (c.conj = v as '且' | '或')" />
+                  <BubbleSelect class-name="sg-select" :options="metricOptions(c, sec.conds!, ci).map((m) => m.name)" :value="c.metric" class="mv-cond-metric" @change="(v: string) => setCondMetric(c, v, sec.conds!)" />
+                  <BubbleSelect class-name="sg-select" :options="condOps(c)" :value="c.op" class="mv-cond-op" @change="(v: string) => (c.op = v)" />
+                  <div class="mv-cond-val" :class="{ err: !!condErr(c) }">
+                    <input v-model="c.val" inputmode="decimal" placeholder="阈值" />
+                    <!-- 双单位指标：无边框轻量切换，仅展示当前单位字符 -->
+                    <button
+                      v-if="metricUnits(c, sec.conds!).length > 1"
+                      type="button"
+                      class="mv-unit-toggle"
+                      :title="`切换为${metricUnits(c, sec.conds!).find((u) => u !== c.unit) ?? c.unit}`"
+                      @click="c.unit = metricUnits(c, sec.conds!).find((u) => u !== c.unit) ?? c.unit"
+                    >{{ c.unit }}</button>
+                    <span v-else class="mv-cond-unit">{{ c.unit }}</span>
+                  </div>
+                  <button type="button" class="mv-cond-del" aria-label="删除条件" @click="removeCond(sec.conds!, ci)">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6" /></svg>
+                  </button>
                 </div>
-                <button type="button" class="mv-cond-del" aria-label="删除条件" @click="removeCond(sec.conds!, ci)">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6" /></svg>
-                </button>
+                <!-- 输入即校验：错误直接标在值框上，不等保存 -->
+                <div v-if="condErr(c)" class="mv-cond-err">{{ condErr(c) }}</div>
               </div>
               <div v-if="canAddCond(sec.conds!)">
                 <button type="button" class="mv-cond-add" @click="addCond(sec.conds!)">添加条件</button>
@@ -223,18 +243,6 @@ const SECS: Sec[] = [
           <span v-if="si === SECS.length - 1" class="ds-spacer"></span>
         </div>
 
-        <div class="ds-sec">
-          <div class="ds-row ds-row-top">
-            <label class="ds-lb">备注</label>
-            <div class="ds-ctl grow">
-              <template v-if="readonly">{{ form.remark || '—' }}</template>
-              <div v-else class="ds-remarkwrap">
-                <textarea v-model="form.remark" class="ds-ta" maxlength="500" rows="3"></textarea>
-                <span class="ds-count ta">{{ form.remark.length }} / 500</span>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <div class="ds-foot">
@@ -416,35 +424,6 @@ const SECS: Sec[] = [
   pointer-events: none;
 }
 
-.ds-count.ta {
-  top: auto;
-  bottom: 8px;
-  transform: none;
-}
-
-.ds-remarkwrap {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-.ds-ta {
-  width: 100%;
-  padding: 8px 10px 24px;
-  border: 1px solid var(--color-border, #e8ebf1);
-  border-radius: 6px;
-  background: #fff;
-  font-size: 14px;
-  font-family: inherit;
-  color: var(--color-text, #202532);
-  outline: none;
-  resize: vertical;
-}
-
-.ds-ta:focus {
-  border-color: var(--color-primary, #4f7cff);
-}
-
 .ds-err {
   grid-area: err;
   margin-top: 4px;
@@ -457,7 +436,7 @@ const SECS: Sec[] = [
   height: 4px;
 }
 
-/* 回退规则循环说明：灰字小号，说明观察-涨价/降价-回退的循环闭环 */
+/* 分区说明：灰字小号，解释当前阶段的业务含义 */
 .ds-desc {
   margin-top: 2px;
   padding: 10px 12px;
@@ -505,6 +484,104 @@ const SECS: Sec[] = [
 .ds-btn.primary:hover {
   background: #3a6be6;
 }
+
+/* 条件行：规格同 Move.css 条件组（此处自带副本，避免依赖搬家抽屉的 CSS 加载） */
+.mv-cond-rows { display: flex; flex-direction: column; gap: 8px; }
+.mv-cond-item { display: flex; flex-direction: column; }
+.mv-cond-row { display: flex; align-items: center; gap: 8px; }
+.mv-cond-err { margin-top: 4px; font-size: 12px; color: #ef4444; }
+.mv-cond-val.err { border-color: #ef4444; }
+.mv-cond-when { width: 56px; flex: none; text-align: center; font-size: 14px; color: #4a5468; }
+.mv-period-label { flex: none; width: 132px; font-size: 14px; color: #1f2733; }
+.mv-cond-row .mv-cond-period { width: 132px; flex: none; }
+.mv-cond-row .mv-cond-conj { width: 56px; flex: none; }
+.mv-cond-row .mv-cond-metric { width: 132px; flex: none; }
+.mv-cond-row .mv-cond-op { width: 84px; flex: none; }
+.mv-cond-row .sg-select {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #e4e8ef;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #1f2733;
+}
+.mv-cond-val {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-left: 12px;
+  border: 1px solid #e4e8ef;
+  border-radius: 10px;
+  background: #fbfcfe;
+  transition: border-color 0.15s;
+}
+.mv-cond-val:focus-within { border-color: #a9bcff; }
+.mv-cond-val input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 14px;
+  color: #1f2733;
+}
+.mv-cond-unit {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 12px;
+  align-self: center;
+  height: 16px;
+  line-height: 16px;
+  border-left: 1px solid #e4e8ef;
+  font-size: 14px;
+  color: #8a94a4;
+}
+.mv-unit-toggle {
+  flex: none;
+  margin-left: 6px;
+  padding: 0 12px;
+  align-self: center;
+  height: 16px;
+  line-height: 16px;
+  border: none;
+  border-left: 1px solid #e4e8ef;
+  background: none;
+  font-size: 14px;
+  color: #8a94a4;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.mv-unit-toggle:hover { color: var(--color-primary, #3d6df2); }
+.mv-cond-del {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: #e6455c;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.mv-cond-del:hover { opacity: 1; background: rgb(230 69 92 / 8%); }
+.mv-cond-add {
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #e4e8ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #4a5468;
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.mv-cond-add:hover { color: var(--color-primary, #3d6df2); border-color: var(--color-primary, #3d6df2); }
 
 /* 详情态条件行：连接词定宽与编辑态「当/且或」列对齐 */
 .ds-cond-text {

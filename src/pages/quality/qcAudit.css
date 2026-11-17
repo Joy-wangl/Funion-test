@@ -13,6 +13,15 @@
 .qc-center-page .qc-au-onewrap .qc-au-card { padding: 16px 0; background: transparent; border: 0; border-radius: 0; }
 .qc-center-page .qc-au-onewrap .qc-au-card + .qc-au-card { border-top: 1px solid #f2f4f8; }
 .qc-center-page .qc-au-onewrap .qc-au-foot { margin-top: 4px; padding-top: 14px; border-top: 1px solid #f2f4f8; }
+/* 合并页「权重与豁免」：权重/豁免两段纵向堆叠，段间发丝线；段标题带主色竖条，动作右对齐 */
+.qc-center-page .qc-au-sec { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
+.qc-center-page .qc-au-sec + .qc-au-sec { border-top: 1px solid #f2f4f8; }
+.qc-center-page .qc-au-sec-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.qc-center-page .qc-au-sec-t { position: relative; padding-left: 11px; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--color-text); }
+.qc-center-page .qc-au-sec-t::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 14px; border-radius: 2px; background: var(--color-primary); }
+/* 段内卡片自带 16px 纵向 padding，与 flex gap 叠加留白翻倍：段内清零，相邻卡以间距＋发丝线分隔 */
+.qc-center-page .qc-au-onewrap .qc-au-sec .qc-au-card { padding: 0; }
+.qc-center-page .qc-au-onewrap .qc-au-sec .qc-au-card + .qc-au-card { padding-top: 16px; }
 .qc-center-page .qc-au-card-hd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .qc-center-page .qc-au-card-t { position: relative; padding-left: 11px; font-size: var(--fs-base); font-weight: 600; line-height: 20px; color: var(--color-text); }
 .qc-center-page .qc-au-card-t::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 14px; border-radius: 2px; background: var(--color-primary); }
@@ -51,15 +60,11 @@
 .qc-center-page .qc-au-gate-t { flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding-right: 12px; border-right: 1px solid #e3e8f0; font-size: var(--fs-base); font-weight: var(--fw-medium); color: var(--color-text); }
 .qc-center-page .qc-au-gate-t i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 .qc-center-page .qc-au-gate-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+/* 出分门槛按维度逐行列出：行间距 */
+.qc-center-page .qc-au-gate-row + .qc-au-gate-row { margin-top: 10px; }
 .qc-center-page .qc-au-lab { flex: none; font-size: var(--fs-base); color: var(--color-text-3); }
 /* 分段胶囊 */
 .qc-center-page .qc-au-pills { display: inline-flex; align-items: center; gap: 6px; }
-/* 维度指标权重 tab：分段胶囊（色点+文案+计数），单组展示 */
-.qc-center-page .qc-au-dimtabs { align-items: center; }
-.qc-center-page .qc-au-dim-tabs button { display: inline-flex; align-items: center; gap: 6px; }
-.qc-center-page .qc-au-dim-tabs button i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-.qc-center-page .qc-au-dim-tabs button .n { font-style: normal; font-size: var(--fs-aux); opacity: 0.6; }
-.qc-center-page .qc-au-dim-tabs button.active .n { opacity: 0.85; }
 .qc-center-page .qc-au-pill { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: #f2f3f5; font-size: var(--fs-base); color: #596273; cursor: pointer; transition: 0.15s; }
 .qc-center-page .qc-au-pill:hover { color: var(--color-primary); }
 .qc-center-page .qc-au-pill.on { background: #eef4ff; color: #4f7cff; font-weight: var(--fw-medium); }
@@ -81,10 +86,22 @@
 /* 气泡 Teleport 到 body 脱离表格圆角裁剪，样式不挂壳类 */
 .qc-au-info-pop { position: fixed; z-index: 60; width: max-content; max-width: 340px; padding: 10px 12px; background: #fff; border: 1px solid #e6eaf2; border-radius: 10px; box-shadow: 0 8px 24px rgba(17, 22, 34, 0.12); font-size: var(--fs-aux); line-height: 1.7; color: var(--color-text-2); }
 .qc-au-info-pop-t { display: block; margin-bottom: 2px; font-size: var(--fs-aux); font-weight: 600; color: var(--color-text); }
-/* 权重表去对标列后：指标列定宽 300，余下四列均分余宽并居中，释放宽度不堆在指标列成空白带 */
+.qc-au-info-pop-t + .qc-au-info-pop-t { margin-top: 6px; }
+/* 指标口径次行：指标名下方 12px 辅助色，权重表与计算说明表共用 */
+.qc-center-page .qc-au-ind-cal { display: block; margin-top: 2px; font-size: 12px; color: #98a0b3; line-height: 1.5; }
+/* 权重表全维平铺（2026-11-16 指标树定稿）：第一列维度并格、第二列数据来源、第三列指标定宽 300；
+   数值列居中走 .qc-au-c（维度格 rowspan 使各行 td 序号错位，不能按 nth-child 统一居中） */
 .qc-center-page .qc-au-wtbl { table-layout: fixed; }
-.qc-center-page .qc-au-wtbl th:first-child { width: 300px; }
-.qc-center-page .qc-au-wtbl th:not(:first-child), .qc-center-page .qc-au-wtbl td:not(:first-child) { text-align: center; }
+.qc-center-page .qc-au-wtbl th:nth-child(1) { width: 110px; }
+.qc-center-page .qc-au-wtbl th:nth-child(2) { width: 190px; }
+.qc-center-page .qc-au-wtbl th:nth-child(3) { width: 300px; }
+.qc-center-page .qc-au-wtbl .qc-au-c { text-align: center; }
+/* 维度并格：色点+维度名+维度内合计；组间发丝线加深一档区分维度组 */
+.qc-center-page .qc-au-dimchip { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-medium); color: var(--color-text); }
+.qc-center-page .qc-au-dimchip i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.qc-center-page .qc-au-dimsum { display: block; margin-top: 4px; font-size: var(--fs-aux); color: #8b92a1; }
+.qc-center-page .qc-au-dimsum.bad { color: var(--color-danger); }
+.qc-center-page .qc-au-wtbl tbody + tbody > tr:first-child > td { border-top: 1px solid #e3e8f0; }
 .qc-center-page .qc-au-mono { font-variant-numeric: tabular-nums; }
 .qc-center-page .qc-au-tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--fs-aux); font-weight: var(--fw-medium); }
 /* 适用平台列：官方图标＋平台名行内芯片；全平台通用（编码维度预留）走灰标签 */

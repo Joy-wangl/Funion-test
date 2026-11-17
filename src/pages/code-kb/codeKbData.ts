@@ -8,8 +8,8 @@ import { reactive } from 'vue';
  * 仅用于原型演示，不接入任何后端
  */
 
-export type MaterialType = '主图' | '3:4主图' | '详情图' | 'SKU图' | '白底图' | '场景图' | '视频';
-export const MATERIAL_TYPES: MaterialType[] = ['主图', '3:4主图', '详情图', 'SKU图', '白底图', '场景图', '视频'];
+export type MaterialType = '主图' | '3:4主图' | '详情图' | 'SKU图' | '白底图' | '场景图' | '视频' | '采集素材' | '剪辑素材';
+export const MATERIAL_TYPES: MaterialType[] = ['主图', '3:4主图', '详情图', 'SKU图', '白底图', '场景图', '视频', '采集素材', '剪辑素材'];
 export type MaterialStatus = '草稿' | '待审' | '生效' | '失效' | '违规';
 export type CodeStatus = '生效' | '待审' | '停用' | '风险';
 
@@ -51,8 +51,15 @@ export interface CbMaterial {
   sales: number;           // 该素材贡献销量（TOP10 推荐依据）
   thumb: string;
   riskNote?: string;
+  /** 视频类素材可用渠道（编辑视频信息维护，仅剪辑素材） */
+  channels?: string[];
+  /** 视频文件附件（编辑视频信息维护：可删除已有、可追加更换） */
+  files?: { name: string; size: string }[];
   versions: { version: string; uploader: string; uploadedAt: string; note: string }[];
 }
+
+/* 视频类素材可用渠道枚举：淘宝的种草/猜你喜欢/素推是三个独立标签类型（非合并一项） */
+export const CHANNEL_OPTIONS = ['淘宝·种草', '淘宝·猜你喜欢', '淘宝·素推', '抖音', '视频号'];
 
 const img = [
   '/materials/ec-01.webp', '/materials/ec-02.webp', '/materials/ec-03.webp', '/materials/ec-04.webp',
@@ -93,7 +100,8 @@ export const cbProducts: CbProduct[] = [
 ];
 
 /* ---------- 素材（归属商品ID） ---------- */
-export const cbMaterials: CbMaterial[] = [
+/* reactive：编辑视频信息（删除/更换/渠道）需驱动列表与抽屉计数联动刷新 */
+export const cbMaterials: CbMaterial[] = reactive([
   /* TB-8801 */
   { id: 'MT-880101', name: '8801 主图·缎面质感', type: '主图', productId: 'TB-8801', version: 'v3', uploader: '王龙', uploadedAt: '2026-03-15 10:22', status: '生效', compliance: ['合规', '无水印'], sales: 8200, thumb: img[0], versions: [
     { version: 'v1', uploader: '王龙', uploadedAt: '2026-03-12 15:04', note: '首版·白底' },
@@ -103,7 +111,7 @@ export const cbMaterials: CbMaterial[] = [
   { id: 'MT-880102', name: '8801 详情图·佩戴场景', type: '详情图', productId: 'TB-8801', version: 'v2', uploader: '李欣', uploadedAt: '2026-03-16 09:10', status: '生效', compliance: ['合规'], sales: 5100, thumb: img[1], versions: [{ version: 'v1', uploader: '李欣', uploadedAt: '2026-03-13 09:15', note: '首版' }, { version: 'v2', uploader: '李欣', uploadedAt: '2026-03-16 09:10', note: '补场景图' }] },
   { id: 'MT-880103', name: '8801 SKU图·色系全览', type: 'SKU图', productId: 'TB-8801', version: 'v1', uploader: '李欣', uploadedAt: '2026-03-13 09:15', status: '生效', compliance: ['合规'], sales: 3000, thumb: img[2], versions: [{ version: 'v1', uploader: '李欣', uploadedAt: '2026-03-13 09:15', note: '首版' }] },
   { id: 'MT-880104', name: '8801 白底图·单品', type: '白底图', productId: 'TB-8801', version: 'v1', uploader: '王龙', uploadedAt: '2026-03-12 15:30', status: '生效', compliance: ['合规'], sales: 2600, thumb: img[3], versions: [{ version: 'v1', uploader: '王龙', uploadedAt: '2026-03-12 15:30', note: '首版' }] },
-  { id: 'MT-880105', name: '8801 视频·15s 场景', type: '视频', productId: 'TB-8801', version: 'v1', uploader: '张宁', uploadedAt: '2026-03-20 16:44', status: '生效', compliance: ['合规'], sales: 4300, thumb: img[4], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-03-20 16:44', note: '首版' }] },
+  { id: 'MT-880105', name: '8801 视频·15s 场景', type: '视频', productId: 'TB-8801', version: 'v1', uploader: '张宁', uploadedAt: '2026-03-20 16:44', status: '生效', compliance: ['合规'], sales: 4300, thumb: img[4], channels: ['淘宝·种草', '淘宝·猜你喜欢', '淘宝·素推'], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-03-20 16:44', note: '首版' }] },
   /* TB-8802 */
   { id: 'MT-880201', name: '8802 主图·奥莱款', type: '主图', productId: 'TB-8802', version: 'v1', uploader: '王龙', uploadedAt: '2026-03-18 10:00', status: '生效', compliance: ['合规'], sales: 3800, thumb: img[5], versions: [{ version: 'v1', uploader: '王龙', uploadedAt: '2026-03-18 10:00', note: '首版' }] },
   { id: 'MT-880202', name: '8802 详情图·对比', type: '详情图', productId: 'TB-8802', version: 'v1', uploader: '李欣', uploadedAt: '2026-03-18 11:00', status: '生效', compliance: ['合规'], sales: 2100, thumb: img[6], versions: [{ version: 'v1', uploader: '李欣', uploadedAt: '2026-03-18 11:00', note: '首版' }] },
@@ -167,12 +175,30 @@ export const cbMaterials: CbMaterial[] = [
   { id: 'MT-530103', name: '5301 详情图·京麦', type: '详情图', productId: 'JM-5301', version: 'v1', uploader: '陈默', uploadedAt: '2026-06-09 11:00', status: '生效', compliance: ['合规'], sales: 1200, thumb: img[10], versions: [{ version: 'v1', uploader: '陈默', uploadedAt: '2026-06-09 11:00', note: '首版' }] },
   /* XL-D400 */
   { id: 'MT-310103', name: '3101 场景图·户外', type: '场景图', productId: 'TB-3101', version: 'v1', uploader: '苏晓', uploadedAt: '2026-06-02 10:00', status: '生效', compliance: ['合规'], sales: 1800, thumb: img[11], versions: [{ version: 'v1', uploader: '苏晓', uploadedAt: '2026-06-02 10:00', note: '首版' }] },
-];
+
+  /* ---------- 采集素材 / 剪辑素材（均为视频素材：采集＝拍摄原片入库，剪辑＝剪辑产出成片） ---------- */
+  /* XL-A100 */
+  { id: 'MT-880108', name: '8801 采集素材·直播原片', type: '采集素材', productId: 'TB-8801', version: 'v1', uploader: '张宁', uploadedAt: '2026-03-21 10:00', status: '生效', compliance: ['合规'], sales: 1200, thumb: img[4], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-03-21 10:00', note: '采集入库' }] },
+  { id: 'MT-910103', name: '9101 采集素材·口播原片', type: '采集素材', productId: 'SP-9101', version: 'v1', uploader: '张宁', uploadedAt: '2026-04-03 10:00', status: '生效', compliance: ['合规'], sales: 900, thumb: img[9], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-04-03 10:00', note: '采集入库' }] },
+  { id: 'MT-880109', name: '8801 剪辑素材·15s 成片', type: '剪辑素材', productId: 'TB-8801', version: 'v1', uploader: '张宁', uploadedAt: '2026-03-22 15:00', status: '生效', compliance: ['合规'], sales: 2600, thumb: img[0], channels: ['淘宝·种草', '淘宝·素推', '抖音'], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-03-22 15:00', note: '剪辑产出' }] },
+  /* XL-C300 */
+  { id: 'MT-510106', name: '5101 采集素材·开箱原片', type: '采集素材', productId: 'TB-5101', version: 'v1', uploader: '张宁', uploadedAt: '2026-02-05 10:00', status: '生效', compliance: ['合规'], sales: 1100, thumb: img[9], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-02-05 10:00', note: '采集入库' }] },
+  { id: 'MT-510208', name: '5102 采集素材·演示原片', type: '采集素材', productId: 'TB-5102', version: 'v1', uploader: '张宁', uploadedAt: '2026-05-21 10:00', status: '生效', compliance: ['合规'], sales: 1400, thumb: img[0], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-05-21 10:00', note: '采集入库' }] },
+  { id: 'MT-510107', name: '5101 剪辑素材·30s 成片', type: '剪辑素材', productId: 'TB-5101', version: 'v1', uploader: '张宁', uploadedAt: '2026-02-06 15:00', status: '生效', compliance: ['合规'], sales: 2300, thumb: img[4], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-02-06 15:00', note: '剪辑产出' }] },
+  /* XL-D400 */
+  { id: 'MT-310104', name: '3101 采集素材·榨汁原片', type: '采集素材', productId: 'TB-3101', version: 'v1', uploader: '张宁', uploadedAt: '2026-06-06 10:00', status: '生效', compliance: ['合规'], sales: 800, thumb: img[4], versions: [{ version: 'v1', uploader: '张宁', uploadedAt: '2026-06-06 10:00', note: '采集入库' }] },
+]);
 
 /* ---------- 派生查询 ---------- */
 export const cbSeriesMap: Record<string, CbSeries> = Object.fromEntries(cbSeries.map((c) => [c.id, c]));
 export const cbProductMap: Record<string, CbProduct> = Object.fromEntries(cbProducts.map((p) => [p.id, p]));
 export const cbMaterialMap: Record<string, CbMaterial> = Object.fromEntries(cbMaterials.map((m) => [m.id, m]));
+
+/* 编辑视频信息-删除：从素材库移除（cbMaterials 为 reactive，列表/抽屉计数联动刷新） */
+export const removeMaterial = (id: string) => {
+  const i = cbMaterials.findIndex((m) => m.id === id);
+  if (i >= 0) cbMaterials.splice(i, 1);
+};
 
 /* 不再推荐：人工剔除出销量 TOP 推荐池（素材库推荐视图与发布选用 TOP 榜共用口径） */
 export const cbNotRec = reactive(new Set<string>());
@@ -267,6 +293,8 @@ export const materialTypeIcon = (t: MaterialType) => {
     case '白底图': return '⬜';
     case '场景图': return '🌄';
     case '视频': return '🎬';
+    case '采集素材': return '📹';
+    case '剪辑素材': return '🎞';
   }
 };
 

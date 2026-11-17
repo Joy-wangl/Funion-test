@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { kpiItems, lossRows, metricNames, stockRows, videoKpiItems, videoLinkRank, videoSellerRank, videoTrendHours, videoTrendToday, videoTrendYesterday } from './data';
+import { kpiItems, lossRows, metricNames, stockRows, videoKpiItems, videoLinkRank, videoSellerRank, videoShopRank, videoRefundRank, videoTrendHours, videoTrendSeries } from './data';
 import type { LossRow, StockRow } from './data';
 import { formatChartValue, isRateMetric, parseNumberText } from './trendChart';
 import { SG_STATUS_META } from './shopGoodsData';
@@ -12,7 +12,7 @@ import BubbleSelect from '../../components/BubbleSelect.vue';
 import SortTh from '../../components/SortTh.vue';
 import { pushToast } from '../../components/toast';
 
-/* Tab 切换：视频号实时数据 / 商品数据（运营驾驶舱）/ 发布数据（店铺商品） */
+/* Tab 切换：视频号实时数据 / 发布数据 / 商品数据（运营驾驶舱） */
 const dashTab = ref<'video' | 'product' | 'publish'>('product');
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -420,6 +420,79 @@ const linkPages = computed(() => Math.max(1, Math.ceil(sortedLinks.value.length 
 const sellerPages = computed(() => Math.max(1, Math.ceil(sortedSellers.value.length / RANK_PAGE_SIZE)));
 const pagedLinks = computed(() => sortedLinks.value.slice((linkPage.value - 1) * RANK_PAGE_SIZE, linkPage.value * RANK_PAGE_SIZE));
 const pagedSellers = computed(() => sortedSellers.value.slice((sellerPage.value - 1) * RANK_PAGE_SIZE, sellerPage.value * RANK_PAGE_SIZE));
+/* 店铺销售排行榜 / 退款订单榜：与上两榜同构（默认金额降序、每页 10 条、名次随排序重排） */
+type ShopSortKey = 'amount' | 'orders';
+type RefundSortKey = 'amount' | 'orders';
+const refundPage = ref(1);
+const shopSort = ref<{ key: ShopSortKey; dir: 'asc' | 'desc' }>({ key: 'amount', dir: 'desc' });
+const refundSort = ref<{ key: RefundSortKey; dir: 'asc' | 'desc' }>({ key: 'amount', dir: 'desc' });
+const sortedShops = computed(() => {
+  const { key, dir } = shopSort.value;
+  return videoShopRank.slice().sort((a, b) => {
+    const av = key === 'amount' ? rankNum(a.amount) : a.orders;
+    const bv = key === 'amount' ? rankNum(b.amount) : b.orders;
+    return (av - bv) * (dir === 'asc' ? 1 : -1);
+  });
+});
+const sortedRefunds = computed(() => {
+  const { key, dir } = refundSort.value;
+  return videoRefundRank.slice().sort((a, b) => {
+    const av = key === 'amount' ? rankNum(a.amount) : a.orders;
+    const bv = key === 'amount' ? rankNum(b.amount) : b.orders;
+    return (av - bv) * (dir === 'asc' ? 1 : -1);
+  });
+});
+const toggleShopSort = (key: ShopSortKey) => {
+  shopSort.value = shopSort.value.key === key
+    ? { key, dir: shopSort.value.dir === 'desc' ? 'asc' : 'desc' }
+    : { key, dir: 'desc' };
+  linkPage.value = 1;
+};
+const toggleRefundSort = (key: RefundSortKey) => {
+  refundSort.value = refundSort.value.key === key
+    ? { key, dir: refundSort.value.dir === 'desc' ? 'asc' : 'desc' }
+    : { key, dir: 'desc' };
+  refundPage.value = 1;
+};
+const shopSortState = (key: ShopSortKey) => (shopSort.value.key === key ? shopSort.value.dir : 'none');
+const refundSortState = (key: RefundSortKey) => (refundSort.value.key === key ? refundSort.value.dir : 'none');
+const shopPages = computed(() => Math.max(1, Math.ceil(sortedShops.value.length / RANK_PAGE_SIZE)));
+const refundPages = computed(() => Math.max(1, Math.ceil(sortedRefunds.value.length / RANK_PAGE_SIZE)));
+const pagedShops = computed(() => sortedShops.value.slice((linkPage.value - 1) * RANK_PAGE_SIZE, linkPage.value * RANK_PAGE_SIZE));
+const pagedRefunds = computed(() => sortedRefunds.value.slice((refundPage.value - 1) * RANK_PAGE_SIZE, refundPage.value * RANK_PAGE_SIZE));
+
+/* 退款原因明细气泡：ID 维度一行多因，单元格只露首因+「+N」，点击在被点行顶边弹出全部原因的单量/金额 */
+const refundPop = ref<{ linkId: string; x: number; y: number } | null>(null);
+const closeRefundPop = () => {
+  refundPop.value = null;
+};
+const toggleRefundPop = (row: (typeof videoRefundRank)[number], e: MouseEvent) => {
+  if (refundPop.value?.linkId === row.linkId) {
+    refundPop.value = null;
+    return;
+  }
+  const cell = e.currentTarget as HTMLElement;
+  const rowRect = cell.closest('.vc-rank-row')?.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  refundPop.value = {
+    linkId: row.linkId,
+    x: Math.min(cellRect.left, window.innerWidth - 280),
+    y: (rowRect ? rowRect.top : cellRect.top) - 6,
+  };
+  document.addEventListener('click', closeRefundPop, { once: true });
+};
+const refundPopRow = computed(() => videoRefundRank.find((r) => r.linkId === refundPop.value?.linkId) || null);
+/* 店铺榜条目不足一页：列表高度按实际条数收拢，不留空行区 */
+const shopListStyle = { height: `${Math.min(videoShopRank.length, RANK_PAGE_SIZE) * rankRowH}px` };
+/* 出单链接排行卡双维度：按商品=链接行、按店铺=店铺行（带店铺ID子行）；切换回第 1 页，标题随维度切换 */
+const linkDim = ref<'goods' | 'shop'>('goods');
+const switchDim = (d: 'goods' | 'shop') => {
+  if (linkDim.value === d) return;
+  linkDim.value = d;
+  linkPage.value = 1;
+};
+const leftPages = computed(() => (linkDim.value === 'goods' ? linkPages.value : shopPages.value));
+const leftTotal = computed(() => (linkDim.value === 'goods' ? videoLinkRank.length : videoShopRank.length));
 const rankNo = (page: number, i: number) => (page - 1) * RANK_PAGE_SIZE + i + 1;
 /* 前五名奖牌样式：按名次取不同金属质感；行底色同步渐染 */
 const medalCls = (n: number) => (n <= 5 ? `medal-${n}` : '');
@@ -437,42 +510,92 @@ const videoPrevLabel = computed(() => {
   if (mode.value === '30') return '前30天';
   return '上一周期';
 });
+/* 实时态对比基线＝昨日截至统计时刻的同口径累计（昨日同时段），变动按主值与基线实算；其余周期沿用各自同期基线 */
+const fmtPrevRealtime = (k: (typeof videoKpiItems)[number]) => {
+  if (k.metric === '金额退款率') return `${k.prevRealtime.toFixed(2)}%`;
+  if (k.metric === '出单链接数') return String(Math.round(k.prevRealtime));
+  return k.prevRealtime.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+const videoKpiView = computed(() => videoKpiItems.map((k) => {
+  if (mode.value !== 'realtime') return { metric: k.metric, value: k.value, label: videoPrevLabel.value, prev: k.prev, delta: k.delta, trend: k.trend };
+  const trend: 'up' | 'down' = k.valueNum >= k.prevRealtime ? 'up' : 'down';
+  return {
+    metric: k.metric,
+    value: k.value,
+    label: '昨日同时段',
+    prev: fmtPrevRealtime(k),
+    delta: +Math.abs(((k.valueNum - k.prevRealtime) / k.prevRealtime) * 100).toFixed(2),
+    trend,
+  };
+}));
 
-/* 视频号实时数据：今日/昨日 24 小时支付金额趋势图（静态样例） */
+/* 视频号实时数据：趋势图默认同屏展示全部指标（每指标本期实线+上一周期虚线），图例按指标点击隐藏/显示 */
 const videoHover = ref<number | null>(null);
+/* 图例点击隐藏对应指标（本期+上一周期两条线一起隐显） */
+const videoHidden = ref<Record<string, boolean>>({});
+const videoMetricColors: Record<string, string> = {
+  支付金额: '#4f7cff',
+  净支付金额: '#7c5cff',
+  '退款金额（完结时间）': '#f59e0b',
+  金额退款率: '#ef4444',
+  出单链接数: '#19a56f',
+};
+const toggleVideoMetric = (m: string) => {
+  videoHidden.value = { ...videoHidden.value, [m]: !videoHidden.value[m] };
+};
+/* Y 轴上限取整到 1/1.2/1.5/2/2.5…×10^k；多指标量纲不同，各自按自身峰值归一后共用 0~1 纵轴 */
+const niceMax = (v: number) => {
+  const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8]) if (m * p >= v * 1.05) return m * p;
+  return 10 * p;
+};
+const videoFmt = (v: number, unit: string) => {
+  if (unit === '万') return `${v.toFixed(2)}万`;
+  if (unit === '%') return `${v.toFixed(2)}%`;
+  return `${Math.round(v)}件`;
+};
 const videoChart = computed(() => {
   const W = Math.max(360, chartW.value);
   const H = Math.max(200, chartH.value);
-  const L = 48;
+  const L = 16;
   const R = 20;
-  const T = 34;
-  const B = 44;
+  const T = 22;
+  const B = 34;
   const labels = videoTrendHours;
-  const s1 = videoTrendToday;
-  const s2 = videoTrendYesterday;
   const n = labels.length;
-  const max = 22;
-  const min = 0;
   const plotW = W - L - R;
   const plotH = H - T - B;
   const x = (i: number) => L + (i / (n - 1)) * plotW;
-  const y = (v: number) => T + ((max - v) / (max - min)) * plotH;
-  const toPath = (arr: number[]) => arr.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  const path1 = toPath(s1);
-  const path2 = toPath(s2);
-  const area1 = `${path1} L${x(n - 1).toFixed(1)},${(H - B).toFixed(1)} L${x(0).toFixed(1)},${(H - B).toFixed(1)} Z`;
-  const yTicks = [0, max * 0.25, max * 0.5, max * 0.75, max].map((v) => ({ value: v.toFixed(2) + '万', y: y(v) }));
+  const metrics = videoKpiItems
+    .map((k) => k.metric)
+    .filter((m) => !videoHidden.value[m])
+    .map((m) => {
+      const s = videoTrendSeries[m];
+      const max = niceMax(Math.max(...s.cur, ...s.prev));
+      const y = (v: number) => T + (1 - v / max) * plotH;
+      const toPath = (arr: number[]) => arr.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+      return {
+        metric: m,
+        color: videoMetricColors[m] || '#4f7cff',
+        unit: s.unit,
+        cur: s.cur,
+        prev: s.prev,
+        pathCur: toPath(s.cur),
+        pathPrev: toPath(s.prev),
+        ptsCur: s.cur.map((v, i) => ({ x: x(i), y: y(v) })),
+        ptsPrev: s.prev.map((v, i) => ({ x: x(i), y: y(v) })),
+      };
+    });
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ y: T + (1 - f) * plotH }));
   const xTicks = labels.map((l, i) => ({ label: l, x: x(i) }));
-  const points1 = s1.map((v, i) => ({ x: x(i), y: y(v), v }));
-  const points2 = s2.map((v, i) => ({ x: x(i), y: y(v), v }));
-  return { W, H, path1, path2, area1, yTicks, xTicks, points1, points2 };
+  return { W, H, metrics, yTicks, xTicks };
 });
 const onVideoMove = (e: MouseEvent) => {
   const svg = e.currentTarget as SVGSVGElement;
   const rect = svg.getBoundingClientRect();
   const x = e.clientX - rect.left;
-  const plotX = x - 48;
-  const plotW = rect.width - 48 - 20;
+  const plotX = x - 16;
+  const plotW = rect.width - 16 - 20;
   const n = videoTrendHours.length;
   const idx = Math.max(0, Math.min(n - 1, Math.round((plotX / plotW) * (n - 1))));
   videoHover.value = idx;
@@ -481,8 +604,8 @@ const onVideoLeave = () => {
   videoHover.value = null;
 };
 const videoTipStyle = computed(() => {
-  if (videoHover.value === null) return {};
-  const x = videoChart.value.points1[videoHover.value].x;
+  if (videoHover.value === null || !videoChart.value.metrics.length) return {};
+  const x = videoChart.value.metrics[0].ptsCur[videoHover.value].x;
   return { left: `${(x / videoChart.value.W) * 100}%` };
 });
 
@@ -576,12 +699,12 @@ const visibleDimRows = computed(() => {
 </script>
 
 <template>
-  <!-- Tab 切换：视频号实时数据 / 商品数据 / 发布数据；一键分析随 Tab 同行右对齐 -->
+  <!-- Tab 切换：视频号实时数据 / 发布数据 / 商品数据（2026-11-08 用户按标记序号定序）；一键分析随 Tab 同行右对齐 -->
   <div class="dash-tabs-row">
     <div class="dash-tabs">
       <button class="dash-tab" :class="{ active: dashTab === 'video' }" @click="dashTab = 'video'">视频号实时数据</button>
-      <button class="dash-tab" :class="{ active: dashTab === 'product' }" @click="dashTab = 'product'">商品数据</button>
       <button class="dash-tab" :class="{ active: dashTab === 'publish' }" @click="dashTab = 'publish'">发布数据</button>
+      <button class="dash-tab" :class="{ active: dashTab === 'product' }" @click="dashTab = 'product'">商品数据</button>
     </div>
     <button v-if="dashTab === 'video'" type="button" class="vc-btn vc-btn-green vc-ai-btn">
       <span class="vc-ai-ico" aria-hidden="true">
@@ -1289,33 +1412,27 @@ const visibleDimRows = computed(() => {
             </template>
           </div>
         </div>
-        <div class="vc-spacer" />
-        <button class="vc-btn">自定义指标</button>
-        <button class="vc-btn vc-btn-blue">全部指标</button>
       </div>
 
       <div class="vc-body">
         <div class="vc-cards">
-          <div v-for="kpi in videoKpiItems" :key="kpi.metric" class="vc-card" :class="[kpi.ratios ? 'vc-card-large' : '', kpi.metric === '出单链接数' ? 'vc-card-below-refund' : '']">
+          <div
+            v-for="kpi in videoKpiView"
+            :key="kpi.metric"
+            class="vc-card"
+            :class="[kpi.metric === '支付金额' ? 'vc-card-large' : '', kpi.metric === '出单链接数' ? 'vc-card-below-refund' : '']"
+          >
             <div class="vc-klabel">
               <span class="vc-kname">{{ splitMetricLabel(kpi.metric).main }}<span v-if="splitMetricLabel(kpi.metric).qual" class="vc-kqual">{{ splitMetricLabel(kpi.metric).qual }}</span></span>
-              <i class="vc-info">ⓘ</i>
             </div>
             <div class="vc-kmain">
               <div class="vc-kleft">
                 <div class="vc-kval">{{ kpi.value }}</div>
-                <div class="vc-ktrend" :class="kpi.trend === 'up' ? 'trend-up' : 'trend-down'">
-                  {{ kpi.trend === 'up' ? '▲' : '▼' }} {{ kpi.delta }}%
-                  <span class="vc-prev">
-                    <template v-if="kpi.metric !== '支付金额'">{{ videoPrevLabel }}&nbsp;</template>{{ kpi.prev }}
+                <div class="vc-kprev">
+                  {{ kpi.label }}：{{ kpi.prev }}
+                  <span class="vc-ktrend" :class="kpi.trend === 'up' ? 'trend-up' : 'trend-down'">
+                    {{ kpi.trend === 'up' ? '▲' : '▼' }} {{ kpi.delta }}%
                   </span>
-                </div>
-                <div class="vc-ksub">{{ videoPrevLabel }}</div>
-              </div>
-              <div v-if="kpi.ratios" class="vc-kright">
-                <div v-for="r in kpi.ratios" :key="r.label" class="vc-ratio">
-                  <span>{{ r.label }}</span>
-                  <b>{{ r.value }}</b>
                 </div>
               </div>
             </div>
@@ -1324,31 +1441,44 @@ const visibleDimRows = computed(() => {
         <div class="vc-right">
           <div class="vc-chart">
             <div class="vc-chart-head">
-              <span class="vc-legend today"><i /> 今日支付金额</span>
-              <span class="vc-legend yesterday"><i /> 昨日支付金额</span>
+              <button
+                v-for="kpi in videoKpiItems"
+                :key="kpi.metric"
+                type="button"
+                class="vc-legend"
+                :class="{ off: videoHidden[kpi.metric] }"
+                :title="`点击隐藏/显示 ${kpi.metric}`"
+                @click="toggleVideoMetric(kpi.metric)"
+              >
+                <i :style="videoHidden[kpi.metric] ? null : { background: videoMetricColors[kpi.metric] }" /> {{ kpi.metric }}
+              </button>
             </div>
           <svg ref="chartSvgRef" :viewBox="`0 0 ${videoChart.W} ${videoChart.H}`" @mousemove="onVideoMove" @mouseleave="onVideoLeave">
             <g v-for="(t, i) in videoChart.yTicks" :key="`y-${i}`">
-              <line :x1="48" :y1="t.y" :x2="videoChart.W - 20" :y2="t.y" stroke="#f0f2f5" stroke-width="1" />
-              <text :x="42" :y="t.y + 4" text-anchor="end" font-size="11" fill="#98a0ae">{{ t.value }}</text>
+              <line :x1="16" :y1="t.y" :x2="videoChart.W - 20" :y2="t.y" stroke="#f0f2f5" stroke-width="1" />
             </g>
             <template v-for="(t, i) in videoChart.xTicks" :key="`x-${i}`">
-              <text :x="t.x" :y="videoChart.H - 16" text-anchor="middle" font-size="11" fill="#98a0ae">{{ t.label }}</text>
+              <text :x="t.x" :y="videoChart.H - 12" text-anchor="middle" font-size="11" fill="#98a0ae">{{ t.label }}</text>
             </template>
-            <path :d="videoChart.area1" fill="rgba(79,124,255,0.08)" />
-            <path :d="videoChart.path2" fill="none" stroke="#a8c5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            <path :d="videoChart.path1" fill="none" stroke="#4f7cff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            <template v-if="videoHover !== null">
-              <line :x1="videoChart.points1[videoHover].x" :y1="34" :x2="videoChart.points1[videoHover].x" :y2="videoChart.H - 44" stroke="#e0e4ec" stroke-width="1" stroke-dasharray="3 3" />
-              <circle :cx="videoChart.points1[videoHover].x" :cy="videoChart.points1[videoHover].y" r="4" fill="#4f7cff" stroke="#fff" stroke-width="2" />
-              <circle :cx="videoChart.points2[videoHover].x" :cy="videoChart.points2[videoHover].y" r="4" fill="#a8c5ff" stroke="#fff" stroke-width="2" />
+            <template v-for="m in videoChart.metrics" :key="m.metric">
+              <!-- 上期虚线置于本期实线之上：两线重合的清晨低值区虚线才仍可见 -->
+              <path :d="m.pathCur" fill="none" :stroke="m.color" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <path :d="m.pathPrev" fill="none" :stroke="m.color" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round" />
             </template>
-            <rect x="48" y="34" :width="videoChart.W - 68" :height="videoChart.H - 78" fill="transparent" />
+            <template v-if="videoHover !== null && videoChart.metrics.length">
+              <line :x1="videoChart.metrics[0].ptsCur[videoHover].x" :y1="22" :x2="videoChart.metrics[0].ptsCur[videoHover].x" :y2="videoChart.H - 34" stroke="#e0e4ec" stroke-width="1" stroke-dasharray="3 3" />
+              <template v-for="m in videoChart.metrics" :key="`h-${m.metric}`">
+                <circle :cx="m.ptsCur[videoHover].x" :cy="m.ptsCur[videoHover].y" r="3.5" :fill="m.color" stroke="#fff" stroke-width="1.5" />
+                <circle :cx="m.ptsPrev[videoHover].x" :cy="m.ptsPrev[videoHover].y" r="3" :fill="m.color" fill-opacity="0.5" stroke="#fff" stroke-width="1.5" />
+              </template>
+            </template>
+            <rect x="16" y="22" :width="videoChart.W - 36" :height="videoChart.H - 56" fill="transparent" />
           </svg>
-          <div v-if="videoHover !== null" class="vc-chart-tip" :style="videoTipStyle">
+          <div v-if="videoHover !== null && videoChart.metrics.length" class="vc-chart-tip" :style="videoTipStyle">
             <div class="vc-tip-time">{{ videoTrendHours[videoHover] }}</div>
-            <div class="vc-tip-row today"><i /> 今日 {{ videoTrendToday[videoHover].toFixed(2) }}万</div>
-            <div class="vc-tip-row yesterday"><i /> 昨日 {{ videoTrendYesterday[videoHover].toFixed(2) }}万</div>
+            <div v-for="m in videoChart.metrics" :key="`t-${m.metric}`" class="vc-tip-row">
+              <i :style="{ background: m.color }" /> {{ m.metric }} 本期 {{ videoFmt(m.cur[videoHover], m.unit) }} · 上期 {{ videoFmt(m.prev[videoHover], m.unit) }}
+            </div>
           </div>
         </div>
         </div>
@@ -1359,33 +1489,60 @@ const visibleDimRows = computed(() => {
     <div class="vc-ranks">
       <div class="vc-rank-card card">
         <div class="vc-rank-head">
-          <span class="vc-rank-title">出单链接排行</span>
-        </div>
-        <div class="vc-rank-thead link">
-          <span class="vc-rank-th-main">出单链接</span>
-          <SortTh as="span" label="销售额" :state="linkSortState('amount')" @sort="toggleLinkSort('amount')" />
-          <SortTh as="span" label="出单件数" :state="linkSortState('orders')" @sort="toggleLinkSort('orders')" />
-        </div>
-        <div class="vc-rank-list" :style="rankListStyle">
-          <div v-for="(row, i) in pagedLinks" :key="row.linkId" class="vc-rank-row link" :class="rowTone(rankNo(linkPage, i))">
-            <span class="vc-rank-no" :class="medalCls(rankNo(linkPage, i))">{{ rankNo(linkPage, i) }}</span>
-            <button type="button" class="vc-rank-imgbtn" :title="`查看商品 ${row.linkId}`" @click="goLinkGoods(row.linkId)">
-              <img class="vc-rank-img" :src="row.img" :alt="row.title" />
-            </button>
-            <div class="vc-rank-main">
-              <div class="vc-rank-name" :title="row.title">{{ row.title }}</div>
-              <div class="vc-rank-sub">商品ID {{ row.linkId }}</div>
-            </div>
-            <span class="vc-rank-val">¥{{ row.amount }}</span>
-            <span class="vc-rank-num">{{ row.orders }}</span>
+          <span class="vc-rank-title">{{ linkDim === 'goods' ? '出单链接排行' : '店铺销售排行榜' }}</span>
+          <div class="vc-dimseg">
+            <button type="button" :class="{ active: linkDim === 'goods' }" @click="switchDim('goods')">按商品</button>
+            <button type="button" :class="{ active: linkDim === 'shop' }" @click="switchDim('shop')">按店铺</button>
           </div>
         </div>
-        <div v-if="linkPages > 1" class="vc-rank-foot">
-          <span class="vc-rank-total">共 {{ videoLinkRank.length }} 条</span>
+        <template v-if="linkDim === 'goods'">
+          <div class="vc-rank-thead link">
+            <span class="vc-rank-th-main">出单链接</span>
+            <SortTh as="span" label="销售额" :state="linkSortState('amount')" @sort="toggleLinkSort('amount')" />
+            <SortTh as="span" label="出单件数" :state="linkSortState('orders')" @sort="toggleLinkSort('orders')" />
+          </div>
+          <div class="vc-rank-list" :style="rankListStyle">
+            <div v-for="(row, i) in pagedLinks" :key="row.linkId" class="vc-rank-row link" :class="rowTone(rankNo(linkPage, i))">
+              <span class="vc-rank-no" :class="medalCls(rankNo(linkPage, i))">{{ rankNo(linkPage, i) }}</span>
+              <button type="button" class="vc-rank-imgbtn" :title="`查看商品 ${row.linkId}`" @click="goLinkGoods(row.linkId)">
+                <img class="vc-rank-img" :src="row.img" :alt="row.title" />
+              </button>
+              <div class="vc-rank-main">
+                <div class="vc-rank-name" :title="row.title">{{ row.title }}</div>
+                <div class="vc-rank-sub">商品ID {{ row.linkId }}</div>
+              </div>
+              <span class="vc-rank-val">¥{{ row.amount }}</span>
+              <span class="vc-rank-num">{{ row.orders }}</span>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <div class="vc-rank-thead shop">
+            <span class="vc-rank-th-main">店铺</span>
+            <SortTh as="span" label="订单量" :state="shopSortState('orders')" @sort="toggleShopSort('orders')" />
+            <SortTh as="span" label="销售金额" :state="shopSortState('amount')" @sort="toggleShopSort('amount')" />
+          </div>
+          <div class="vc-rank-list" :style="shopListStyle">
+            <div v-for="(row, i) in pagedShops" :key="row.shopId" class="vc-rank-row shop" :class="rowTone(rankNo(linkPage, i))">
+              <span class="vc-rank-no" :class="medalCls(rankNo(linkPage, i))">{{ rankNo(linkPage, i) }}</span>
+              <div class="vc-rank-main">
+                <span class="vc-rank-ava" :style="{ background: avatarBg(rankNo(linkPage, i)) }">{{ row.shop.slice(0, 1) }}</span>
+                <div class="vc-rank-maincol">
+                  <div class="vc-rank-name" :title="row.shop">{{ row.shop }}</div>
+                  <div class="vc-rank-sub">店铺ID {{ row.shopId }}</div>
+                </div>
+              </div>
+              <span class="vc-rank-num">{{ row.orders }}</span>
+              <span class="vc-rank-val">¥{{ row.amount }}</span>
+            </div>
+          </div>
+        </template>
+        <div v-if="leftPages > 1" class="vc-rank-foot">
+          <span class="vc-rank-total">共 {{ leftTotal }} 条</span>
           <div class="vc-rank-pager">
             <button type="button" class="vc-rank-pgbtn" :disabled="linkPage === 1" aria-label="上一页" @click="linkPage--">‹</button>
-            <span class="vc-rank-pgtext">{{ linkPage }} / {{ linkPages }}</span>
-            <button type="button" class="vc-rank-pgbtn" :disabled="linkPage === linkPages" aria-label="下一页" @click="linkPage++">›</button>
+            <span class="vc-rank-pgtext">{{ linkPage }} / {{ leftPages }}</span>
+            <button type="button" class="vc-rank-pgbtn" :disabled="linkPage === leftPages" aria-label="下一页" @click="linkPage++">›</button>
           </div>
         </div>
       </div>
@@ -1418,6 +1575,54 @@ const visibleDimRows = computed(() => {
             <button type="button" class="vc-rank-pgbtn" :disabled="sellerPage === 1" aria-label="上一页" @click="sellerPage--">‹</button>
             <span class="vc-rank-pgtext">{{ sellerPage }} / {{ sellerPages }}</span>
             <button type="button" class="vc-rank-pgbtn" :disabled="sellerPage === sellerPages" aria-label="下一页" @click="sellerPage++">›</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="vc-rank-card card vc-rank-wide">
+        <div class="vc-rank-head">
+          <span class="vc-rank-title">退款订单榜</span>
+        </div>
+        <div class="vc-rank-thead refund">
+          <span class="vc-rank-th-main">商品信息</span>
+          <span>退款原因</span>
+          <span>运营负责人</span>
+          <SortTh as="span" label="退款订单数" :state="refundSortState('orders')" @sort="toggleRefundSort('orders')" />
+          <SortTh as="span" label="退款金额" :state="refundSortState('amount')" @sort="toggleRefundSort('amount')" />
+        </div>
+        <div class="vc-rank-list" :style="rankListStyle">
+          <div v-for="(row, i) in pagedRefunds" :key="row.linkId" class="vc-rank-row refund" :class="rowTone(rankNo(refundPage, i))">
+            <span class="vc-rank-no" :class="medalCls(rankNo(refundPage, i))">{{ rankNo(refundPage, i) }}</span>
+            <img class="vc-rank-img" :src="row.img" :alt="row.title" />
+            <div class="vc-rank-main">
+              <span class="vc-rank-name" :title="row.title">{{ row.title }}</span>
+              <span class="vc-rank-idline">商品ID {{ row.linkId }}</span>
+            </div>
+            <div class="vc-rank-reasons" @click.stop="toggleRefundPop(row, $event)">
+              <span class="vc-reason-chip" :title="row.reasons[0].reason">{{ row.reasons[0].reason }}</span>
+              <span v-if="row.reasons.length > 1" class="vc-reason-chip more">+{{ row.reasons.length - 1 }}</span>
+            </div>
+            <span class="vc-rank-leader">{{ row.operator }}</span>
+            <span class="vc-rank-num">{{ row.orders }}</span>
+            <span class="vc-rank-val">¥{{ row.amount }}</span>
+          </div>
+        </div>
+        <Teleport to="body">
+          <div v-if="refundPop" class="vc-reason-pop" :style="{ left: `${refundPop.x}px`, top: `${refundPop.y}px` }" @click.stop>
+            <div class="vc-reason-pop-h">退款原因明细</div>
+            <div v-for="r in refundPopRow?.reasons" :key="r.reason" class="vc-reason-pop-row">
+              <span class="rp-name" :title="r.reason">{{ r.reason }}</span>
+              <span class="rp-num">{{ r.orders }} 单</span>
+              <span class="rp-val">¥{{ r.amount }}</span>
+            </div>
+          </div>
+        </Teleport>
+        <div v-if="refundPages > 1" class="vc-rank-foot">
+          <span class="vc-rank-total">共 {{ videoRefundRank.length }} 条</span>
+          <div class="vc-rank-pager">
+            <button type="button" class="vc-rank-pgbtn" :disabled="refundPage === 1" aria-label="上一页" @click="refundPage--">‹</button>
+            <span class="vc-rank-pgtext">{{ refundPage }} / {{ refundPages }}</span>
+            <button type="button" class="vc-rank-pgbtn" :disabled="refundPage === refundPages" aria-label="下一页" @click="refundPage++">›</button>
           </div>
         </div>
       </div>

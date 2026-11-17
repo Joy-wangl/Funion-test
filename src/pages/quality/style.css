@@ -498,6 +498,7 @@
   color: var(--text-1);
 }
 .qc-page .bubble-row.support .b-text { background: var(--primary-light); border-color: transparent; }
+.qc-page .b-img { display: block; width: 132px; height: 132px; object-fit: cover; border-radius: 10px; border: 1px solid #e8ebf1; background: #fff; margin-bottom: 4px; }
 .qc-page .drawer-sessions .session-bubbles { background: var(--fill-1); }
 
 /* 会话头部”全屏”图标：与售后单按钮同组右对齐 */
@@ -1007,14 +1008,16 @@
 .qc-center-page .qc-as-block .qc-flat-grid { flex: 1; grid-auto-rows: 1fr; gap: 12px; margin-bottom: 0; }
 .qc-as-ov-sec { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
 .qc-center-page .qc-as-ov-sec .qc-flat-grid { flex: 1; grid-auto-rows: 1fr; gap: 12px; margin-bottom: 0; }
-/* 问题大类占比卡头查询条件组（时间档+平台+责任部门）：整组右对齐，规格同数据总览区块头 */
-.qc-as-box-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; align-self: center; flex: none; }
-.qc-center-page .qc-as-box-h .sg-select {
+/* 页头标题行：左标题＋右共用查询条件（时间档＋平台＋责任部门），整块看板统一口径；条件组右对齐 */
+.qc-center-page .qc-as-page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.qc-center-page .qc-as-page-title { font-size: 16px; font-weight: 700; color: #232b3a; }
+.qc-as-page-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.qc-center-page .qc-as-page-tools .sg-select {
   width: 112px; height: 32px; flex: none; padding: 0 12px;
   border: 1px solid #e4e8ef; border-radius: 8px; background: #fff;
 }
-.qc-center-page .qc-as-box-h .sg-select:hover { border-color: #c9d4ea; }
-.qc-center-page .qc-as-box-h .sg-select .bselect-trigger { font-size: 12px; color: #445066; }
+.qc-center-page .qc-as-page-tools .sg-select:hover { border-color: #c9d4ea; }
+.qc-center-page .qc-as-page-tools .sg-select .bselect-trigger { font-size: 12px; color: #445066; }
 /* 卡片阵内卡头＝色点＋名称（同数据总览 type-card，但不可点故不挂 .type-card） */
 .qc-center-page .qc-as-ov .flat-card .k { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 1280px) {
@@ -1057,6 +1060,10 @@
   color: #202532;
   margin-bottom: 12px;
 }
+/* 售后原因分析模块级数据来源条件：右挂模块标题行（下钻态隐藏），控件语言同页头共用查询条件 */
+/* 标题行右端平铺分段胶囊（.qc-range-toggle 基础语言）：数据来源切换、售后趋势维度切换共用定位 */
+.qc-center-page .qc-as-box-h .qc-as-src,
+.qc-center-page .qc-as-box-h .qc-as-trend-mode { margin-left: auto; align-self: center; flex: none; }
 /* 第三块：售后趋势折线盒 + 平台售后占比饼盒，两盒等高撑满 */
 .qc-as-block .qc-as-box { flex: 1; display: flex; flex-direction: column; }
 /* 趋势折线：按日单量（悬浮列 title 给当日单量；折线层不拦截指针，否则悬浮列失效） */
