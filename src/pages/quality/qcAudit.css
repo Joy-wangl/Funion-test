@@ -3,25 +3,17 @@
    ========================================================= */
 .qc-center-page .qc-au-wrap { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
 .qc-center-page .qc-au-card { padding: 16px 18px; background: #fff; border: 1px solid #eef1f6; border-radius: 12px; }
-/* 权重配置：整模块背景一体化——外层单块白底面板承载标题+分组+操作条，内部分组去盒改发丝线分隔 */
-.qc-center-page .qc-au-onewrap { gap: 0; padding: 18px 20px 20px; background: #fff; border: 1px solid #eef1f6; border-radius: 12px; }
-.qc-center-page .qc-au-onewrap .qc-au-head { padding-bottom: 14px; }
 /* 页首平台切换：下划线 tab 行（同店铺列表页首平台行 .tc-typerow 语言）＋官方图标＋平台名；与下方总分分组发丝线分隔 */
 .qc-center-page .qc-au-platbar { padding-bottom: 12px; border-bottom: 1px solid #f2f4f8; }
 .qc-center-page .qc-au-platbar .tc-typeitem { display: inline-flex; align-items: center; gap: 6px; }
 .qc-center-page .qc-au-platbar .plat-logo { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; flex: none; }
-.qc-center-page .qc-au-onewrap .qc-au-card { padding: 16px 0; background: transparent; border: 0; border-radius: 0; }
-.qc-center-page .qc-au-onewrap .qc-au-card + .qc-au-card { border-top: 1px solid #f2f4f8; }
-.qc-center-page .qc-au-onewrap .qc-au-foot { margin-top: 4px; padding-top: 14px; border-top: 1px solid #f2f4f8; }
-/* 合并页「权重与豁免」：权重/豁免两段纵向堆叠，段间发丝线；段标题带主色竖条，动作右对齐 */
+/* 配置段：权重/指标/稽查规则纵向堆叠，段间发丝线；段标题带主色竖条，动作右对齐 */
 .qc-center-page .qc-au-sec { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; }
 .qc-center-page .qc-au-sec + .qc-au-sec { border-top: 1px solid #f2f4f8; }
 .qc-center-page .qc-au-sec-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .qc-center-page .qc-au-sec-t { position: relative; padding-left: 11px; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--color-text); }
 .qc-center-page .qc-au-sec-t::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 14px; border-radius: 2px; background: var(--color-primary); }
-/* 段内卡片自带 16px 纵向 padding，与 flex gap 叠加留白翻倍：段内清零，相邻卡以间距＋发丝线分隔 */
-.qc-center-page .qc-au-onewrap .qc-au-sec .qc-au-card { padding: 0; }
-.qc-center-page .qc-au-onewrap .qc-au-sec .qc-au-card + .qc-au-card { padding-top: 16px; }
+/* 段内卡片自带 16px 纵向 padding，与 flex gap 叠加留白翻倍：相邻卡以间距＋发丝线分隔 */
 .qc-center-page .qc-au-card-hd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .qc-center-page .qc-au-card-t { position: relative; padding-left: 11px; font-size: var(--fs-base); font-weight: 600; line-height: 20px; color: var(--color-text); }
 .qc-center-page .qc-au-card-t::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 14px; border-radius: 2px; background: var(--color-primary); }
@@ -44,7 +36,6 @@
 /* 查看态：数值以纯文本呈现（区别于编辑态输入盒），单位次级色小一号 */
 .qc-center-page .qc-au-dimval { font-size: 18px; font-weight: 600; color: var(--color-text); font-variant-numeric: tabular-nums; line-height: 32px; }
 .qc-center-page .qc-au-dimval i { font-style: normal; font-size: var(--fs-base); font-weight: 400; color: var(--color-text-3); margin-left: 2px; }
-.qc-center-page .qc-au-gval { font-size: var(--fs-base); font-weight: var(--fw-medium); color: var(--color-text); font-variant-numeric: tabular-nums; }
 /* 编辑态横幅：置于平台切换与总分卡之间 */
 .qc-center-page .qc-au-editbar { margin: 12px 0 0; background: #f4f8ff; border-color: #dbe6ff; }
 .qc-center-page .qc-au-unit { font-size: var(--fs-base); color: var(--color-text-3); }
@@ -52,22 +43,10 @@
 .qc-center-page .qc-au-vcell { display: flex; align-items: center; gap: 4px; }
 .qc-center-page .qc-au-dim-bar { margin-top: 10px; height: 6px; border-radius: 999px; background: #e8ecf3; overflow: hidden; }
 .qc-center-page .qc-au-dim-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4f7cff, #8ea6ff); transition: width 0.2s; }
-/* 出分门槛 */
-.qc-center-page .qc-au-gate { margin-top: 16px; padding-top: 14px; border-top: 1px solid #f2f4f8; }
-/* 出分门槛归属维度 tab：卡内浅底面板承接，去掉旧顶部卡的分割线样式 */
+/* 稽查周期取数时间窗：行内浅底面板 */
 .qc-center-page .qc-au-gate-in { margin: 0 0 14px; padding: 12px 14px; background: #f7f9fc; border: 1px solid #eef1f6; border-top: 1px solid #eef1f6; border-radius: 10px; }
-/* 门槛带首段归属标：色点＋维度名，右发丝线与门槛字段分隔，切页签随之换名 */
-.qc-center-page .qc-au-gate-t { flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding-right: 12px; border-right: 1px solid #e3e8f0; font-size: var(--fs-base); font-weight: var(--fw-medium); color: var(--color-text); }
-.qc-center-page .qc-au-gate-t i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 .qc-center-page .qc-au-gate-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-/* 出分门槛按维度逐行列出：行间距 */
-.qc-center-page .qc-au-gate-row + .qc-au-gate-row { margin-top: 10px; }
 .qc-center-page .qc-au-lab { flex: none; font-size: var(--fs-base); color: var(--color-text-3); }
-/* 分段胶囊 */
-.qc-center-page .qc-au-pills { display: inline-flex; align-items: center; gap: 6px; }
-.qc-center-page .qc-au-pill { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: #f2f3f5; font-size: var(--fs-base); color: #596273; cursor: pointer; transition: 0.15s; }
-.qc-center-page .qc-au-pill:hover { color: var(--color-primary); }
-.qc-center-page .qc-au-pill.on { background: #eef4ff; color: #4f7cff; font-weight: var(--fw-medium); }
 /* 表格 */
 .qc-center-page .qc-au-tbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #eef1f6; border-radius: 10px; overflow: hidden; }
 .qc-center-page .qc-au-tbl th { padding: 9px 14px; background: #f7f9fc; border-bottom: 1px solid #eef1f6; font-size: var(--fs-aux); font-weight: var(--fw-medium); color: var(--color-text-3); text-align: left; white-space: nowrap; }
@@ -108,7 +87,7 @@
 .qc-center-page .qc-au-platchip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-base); color: var(--color-text-2); white-space: nowrap; }
 .qc-center-page .qc-au-platchip .plat-logo { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; flex: none; }
 .qc-center-page .qc-au-allplat { display: inline-block; padding: 2px 8px; border-radius: var(--radius-sm); font-size: var(--fs-aux); font-weight: var(--fw-medium); background: #f2f3f5; color: #8b92a1; }
-/* 抽屉表单适用平台：四平台图标胶囊单选（同 .qc-au-pill 语言＋官方图标），选中态主色浅底 */
+/* 抽屉表单适用平台：四平台图标胶囊单选（选中态主色浅底）＋官方图标 */
 .qc-center-page .qc-au-platpills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .qc-center-page .qc-au-platpill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: #f2f3f5; font-size: var(--fs-base); color: #596273; cursor: pointer; transition: 0.15s; }
 .qc-center-page .qc-au-platpill:hover { color: var(--color-primary); }

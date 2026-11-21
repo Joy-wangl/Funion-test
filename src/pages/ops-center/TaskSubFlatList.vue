@@ -34,7 +34,7 @@ const COL_W: Record<string, string> = { product: '300px', taskType: '120px', nod
 const shownCols = computed(() => (applied.value.type || props.parent ? midCols.value.filter((c) => c.key !== 'taskType') : midCols.value));
 
 const platformOptions = ['全部', '淘宝', '天猫', '拼多多', '抖音', '快手', '京东', '京麦', '阿里巴巴', '微信视频号小店', '微信小店'];
-const typeOptions = ['商品发布', '批量调价', '批量涨价', '批量下架', '自动搬家', '自动下架', '自动发布'];
+const typeOptions = ['商品发布', '批量调价', '批量涨价', '批量下架', '自动搬家', '自动下架', '自动发布', '素材发布'];
 /** 发布方式（与批次视图同枚举）：取所属批次的发布方式 */
 const pubWayOptions = ['全部', '插件发布', '蜂联发布'];
 /** 失败大类 chips（执行失败 tab）：按已应用的任务类型收敛词表，其它=兜底置最后 */
@@ -391,8 +391,10 @@ const onJump = () => {
 
 /* 批量勾选资格按行状态校验：仅执行失败/待确认可勾选（与当前状态 tab 无关）；其余行勾选列留空但保留 40px 列宽防抖动 */
 const canCheck = (s: SubTask) => s.status === 'failed' || s.status === 'confirm';
+/* 素材发布第一版只做发布：无重试/确认等发布后动作，行不参与批量勾选 */
+const canCheckRow = (r: FlatRow) => r.parent.type !== '素材发布' && canCheck(r.sub);
 const checked = ref<string[]>([]);
-const selectableInPage = computed(() => paged.value.filter((r) => canCheck(r.sub)));
+const selectableInPage = computed(() => paged.value.filter((r) => canCheckRow(r)));
 const allChecked = computed(() => selectableInPage.value.length > 0 && selectableInPage.value.every((r) => checked.value.includes(r.sub.taskId)));
 const toggleAll = () => {
   checked.value = allChecked.value
@@ -616,7 +618,7 @@ watch(pageCount, (v) => { if (page.value > v) page.value = v; });
         <tbody>
           <tr v-for="(r, i) in paged" :key="`${r.parent.id}-${r.sub.taskId}`">
             <td class="tc-check">
-              <input v-if="canCheck(r.sub)" type="checkbox" :checked="checked.includes(r.sub.taskId)" @change="toggleCheck(r.sub)" />
+              <input v-if="canCheckRow(r)" type="checkbox" :checked="checked.includes(r.sub.taskId)" @change="toggleCheck(r.sub)" />
             </td>
             <td>{{ pageNo + i + 1 }}</td>
             <template v-for="c in shownCols" :key="c.key">
@@ -658,15 +660,15 @@ watch(pageCount, (v) => { if (page.value > v) page.value = v; });
               </td>
             </template>
             <td class="actions-col">
-              <a v-if="!firstStepFailed(r.sub, r.parent.type) && r.sub.status !== 'confirm'" class="tc-link" @click.prevent="goCreate(r.sub)">详情</a>
-              <a v-if="r.sub.status === 'failed'" class="tc-link" @click.prevent="retryOne(r.sub)">重试</a>
+              <a v-if="r.parent.type !== '素材发布' && !firstStepFailed(r.sub, r.parent.type) && r.sub.status !== 'confirm'" class="tc-link" @click.prevent="goCreate(r.sub)">详情</a>
+              <a v-if="r.parent.type !== '素材发布' && r.sub.status === 'failed'" class="tc-link" @click.prevent="retryOne(r.sub)">重试</a>
               <template v-if="r.sub.status === 'confirm'">
                 <a v-if="r.sub.confirmKind === 'skuName'" class="tc-link" @click.prevent="openSkuEdit(r.sub)">编辑</a>
                 <a v-if="skuNamePending(r.sub)" class="tc-link off" title="SKU名称仍超出字数上限，请先编辑修改" @click.prevent>通过</a>
                 <a v-else class="tc-link" @click.prevent="dlg = { subs: [r.sub], kind: 'approve' }">通过</a>
                 <a class="tc-link" @click.prevent="dlg = { subs: [r.sub], kind: 'reject' }">拒绝</a>
               </template>
-              <span v-if="firstStepFailed(r.sub, r.parent.type) && r.sub.status !== 'failed'" class="tc-dash">–</span>
+              <span v-if="r.parent.type === '素材发布' || (firstStepFailed(r.sub, r.parent.type) && r.sub.status !== 'failed')" class="tc-dash">–</span>
             </td>
           </tr>
         </tbody>

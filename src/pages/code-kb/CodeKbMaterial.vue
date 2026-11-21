@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import Modal from '../../components/Modal.vue';
 import MultiSelect from '../../components/MultiSelect.vue';
 import SortTh from '../../components/SortTh.vue';
 import { pushToast } from '../../components/toast';
+import { useAnchorPop } from '../../hooks/useAnchorPop';
 import {
   cbSeries,
   cbNotRec,
+  cbMaterials,
   CHANNEL_OPTIONS,
   productsOfSeries, materialsOfProduct, materialsOfSeries,
   distinctIdCountOfSeries,
@@ -16,12 +18,13 @@ import {
   materialTypeIcon, fmtSales, MATERIAL_TYPES,
   type CbMaterial, type CbSeries, type MaterialType,
 } from './codeKbData';
+import { requestPubCreate } from './materialPubData';
 
 /**
  * 系列编码素材库（重构版）
  * 维度：以「系列编码」为行的分页列表（公司有百万级系列编码，不能平铺展示素材）
- * 每行展示：去重后关联ID数 + 图片素材总和 + 采集素材/剪辑素材（视频素材）计数
- * 点击「查看详情」打开右侧抽屉：按类型看使用次数 TOP10 推荐，或分页查看该系列全部素材
+ * 每行展示：去重后关联ID数 + 图片素材总和 + 商品素材/剪辑成片（视频素材）计数
+ * 点击「查看详情」打开右侧抽屉：按类型看使用次数 TOP10 推荐
  * 关联ID去重：同一商品详情(spuId)发布到多个店铺产生的多个ID只计一个
  */
 
@@ -42,7 +45,7 @@ interface SeriesRow {
   collectCount: number;
   editCount: number;
 }
-/* 图片素材＝所有图片类型数量总和；采集素材/剪辑素材＝对应类型的视频素材计数 */
+/* 图片素材＝所有图片类型数量总和；商品素材/剪辑成片＝对应类型的视频素材计数 */
 const IMAGE_TYPES: MaterialType[] = ['主图', '3:4主图', '详情图', 'SKU图', '白底图', '场景图'];
 const allRows = computed<SeriesRow[]>(() => cbSeries.map((s) => {
   const counts = materialTypeCountsOfSeries(s.id);
@@ -50,8 +53,8 @@ const allRows = computed<SeriesRow[]>(() => cbSeries.map((s) => {
     s,
     distinctId: distinctIdCountOfSeries(s.id),
     imageCount: IMAGE_TYPES.reduce((sum, t) => sum + (counts[t] || 0), 0),
-    collectCount: counts['采集素材'] || 0,
-    editCount: counts['剪辑素材'] || 0,
+    collectCount: counts['商品素材'] || 0,
+    editCount: counts['剪辑成片'] || 0,
   };
 }));
 const rows = computed(() => {
@@ -62,7 +65,7 @@ const rows = computed(() => {
     if (f.status && r.s.status !== f.status) return false;
     return true;
   });
-  /* 列头排序：关联ID数量 / 图片素材 / 采集素材 / 剪辑素材（数值比较） */
+  /* 列头排序：关联ID数量 / 图片素材 / 商品素材 / 剪辑成片（数值比较） */
   const k = sortKey.value;
   if (k && sortDir.value !== 'none') {
     const dir = sortDir.value === 'asc' ? 1 : -1;
@@ -105,11 +108,10 @@ watch(totalPages, (t) => { if (page.value > t) page.value = t; });
 
 /* ---------- 详情抽屉 ---------- */
 const drawer = ref<CbSeries | null>(null);
-const drawerMode = ref<'top' | 'all'>('top');
 /* 素材大类：商品素材（图片＋视频）与视频素材（采集/剪辑）分开展示，抽屉头部切换 */
 const MATERIAL_GROUPS: { name: string; types: MaterialType[] }[] = [
   { name: '商品素材', types: ['主图', '3:4主图', '详情图', 'SKU图', '白底图', '场景图', '视频'] },
-  { name: '视频素材', types: ['采集素材', '剪辑素材'] },
+  { name: '视频素材', types: ['商品素材', '剪辑成片'] },
 ];
 const curGroup = ref(0);
 const groupTypes = computed<MaterialType[]>(() => MATERIAL_GROUPS[curGroup.value].types);
@@ -120,14 +122,14 @@ const defaultTypeOfGroup = (gi: number) => {
 };
 const setGroup = (gi: number) => { if (curGroup.value === gi) return; curGroup.value = gi; if (gi !== 0) curCode.value = '全部'; curType.value = defaultTypeOfGroup(gi); };
 const curType = ref<MaterialType>(MATERIAL_TYPES[0]);
-const openDrawer = (s: CbSeries) => { drawer.value = s; drawerMode.value = 'top'; curCode.value = '全部'; curId.value = null; idKw.value = ''; idSearchOpen.value = false; idSort.value = 'desc'; curGroup.value = 0; curType.value = defaultTypeOfGroup(0); };
+const openDrawer = (s: CbSeries) => { drawer.value = s; curCode.value = '全部'; curGroup.value = 0; curType.value = defaultTypeOfGroup(0); };
 const closeDrawer = () => { drawer.value = null; };
 
 const drawerDistinct = computed(() => drawer.value ? distinctIdCountOfSeries(drawer.value.id) : 0);
 const drawerMatTotal = computed(() => drawer.value ? materialCountOfSeries(drawer.value.id) : 0);
 const drawerTotalSales = computed(() => drawer.value ? totalSalesOfSeries(drawer.value.id) : 0);
 
-/* 商品编码豆腐块：全部 / 单编码；顶部选择层，两种模式共用 */
+/* 商品编码豆腐块：全部 / 单编码；顶部选择层，筛选下方 TOP 推荐口径 */
 const idList = computed(() => (drawer.value ? productsOfSeries(drawer.value.id) : []));
 const curCode = ref<string>('全部');
 const codeMaterialsOf = (code: string): CbMaterial[] => {
@@ -141,7 +143,7 @@ const codeCounts = computed<Record<string, number>>(() => {
   for (const m of codeMaterials.value) c[m.type] = (c[m.type] || 0) + 1;
   return c;
 });
-watch(drawer, () => { curCode.value = '全部'; curId.value = null; });
+watch(drawer, () => { curCode.value = '全部'; });
 
 /* 按类型 TOP10（当前编码下按使用次数降序的十张推荐，仅生效且未被「不再推荐」剔除的素材） */
 const topOf = (t: MaterialType) =>
@@ -154,12 +156,12 @@ const topOf = (t: MaterialType) =>
 /* 卡名剥离类型前缀（「主图·」等）：类型已由tab与区块标题承载，名称内不重复 */
 const cardName = (m: CbMaterial) => m.name.replace(`${m.type}·`, '');
 
-/* 视频类素材（视频/采集素材/剪辑素材）：常态缩略图，悬浮叠加播放按钮 */
-const VIDEO_TYPES: MaterialType[] = ['视频', '采集素材', '剪辑素材'];
+/* 视频类素材（视频/商品素材/剪辑成片）：常态缩略图，悬浮叠加播放按钮 */
+const VIDEO_TYPES: MaterialType[] = ['视频', '商品素材', '剪辑成片'];
 const isVideoType = (t: MaterialType) => VIDEO_TYPES.includes(t);
 
 /* 编辑视频信息：视频类卡悬浮右上角⋮进入；支持输入名称、删除已有视频、拖拽/选择更换视频；
-   可用渠道仅剪辑素材维护（采集素材不区分渠道）；取消不落地、保存才写回素材 */
+   可用渠道仅剪辑成片维护（商品素材不区分渠道）；取消不落地、保存才写回素材 */
 const editMat = ref<CbMaterial | null>(null);
 const editNameHead = ref('');
 const editName = ref('');
@@ -204,6 +206,68 @@ const onDropFile = (e: DragEvent) => {
 };
 const dropFile = (i: number) => { editFiles.value.splice(i, 1); };
 
+/* 上传视频素材：剪辑成片/商品素材 TOP 网格末尾的上传入口；名称＋拖拽/选择文件，保存写入素材库。
+   可用渠道仅剪辑成片维护；商品素材上传落来源标签「手动上传」（种子采集入库为「采集素材」）。
+   两类均不区分商品编码：不录归属编码，按当前系列抽屉挂到系列口径下 */
+const uploadOpen = ref(false);
+const upName = ref('');
+const upChannels = ref<string[]>([]);
+const upFiles = ref<{ name: string; size: string }[]>([]);
+const openUpload = () => {
+  upName.value = '';
+  upChannels.value = [];
+  upFiles.value = [];
+  uploadOpen.value = true;
+};
+const upInput = ref<HTMLInputElement | null>(null);
+const pickUp = () => upInput.value?.click();
+const addUpFiles = (list: FileList | null) => {
+  if (!list) return;
+  Array.from(list).forEach((f) => {
+    upFiles.value.push({ name: f.name, size: fmtSize(f.size) });
+    if (!upName.value) upName.value = f.name.replace(/\.[^.]+$/, '');
+  });
+};
+const onUpFile = (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  addUpFiles(input.files);
+  input.value = '';
+};
+const onUpDrop = (e: DragEvent) => {
+  e.preventDefault();
+  addUpFiles(e.dataTransfer?.files ?? null);
+};
+const dropUpFile = (i: number) => { upFiles.value.splice(i, 1); };
+const saveUpload = () => {
+  if (!upName.value.trim()) return pushToast('请填写素材名称');
+  if (!upFiles.value.length) return pushToast('请上传至少一个视频文件');
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  const at = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const name = upName.value.trim();
+  const isClip = curType.value === '剪辑成片';
+  cbMaterials.push({
+    id: `MT-U${Date.now()}`,
+    name,
+    type: curType.value,
+    productId: '',
+    seriesId: drawer.value?.id ?? '',
+    version: 'v1',
+    uploader: '七妮妮',
+    uploadedAt: at,
+    status: '生效',
+    compliance: ['合规'],
+    sales: 0,
+    thumb: '',
+    channels: isClip ? [...upChannels.value] : undefined,
+    source: isClip ? undefined : '手动上传',
+    files: upFiles.value.map((f) => ({ ...f })),
+    versions: [{ version: 'v1', uploader: '七妮妮', uploadedAt: at, note: '首版' }],
+  });
+  uploadOpen.value = false;
+  pushToast(`已上传${curType.value}「${name}」`);
+};
+
 /* 不再推荐：移除类操作，悬浮气泡点击后先二次确认，确认后剔除出使用次数 TOP 推荐池 */
 const confirmBox = ref<{ title: string; message: string; onOk: () => void } | null>(null);
 const doConfirm = () => { confirmBox.value?.onOk(); confirmBox.value = null; };
@@ -218,40 +282,37 @@ const askNoRec = (m: CbMaterial) => {
   };
 };
 
-/* 全部素材：编码关联的商品ID（堆叠卡）＋点击展开该ID素材按类型分组 */
-const curId = ref<string | null>(null);
-const idCards = computed(() => {
-  if (!drawer.value) return [];
-  let list = productsOfSeries(drawer.value.id);
-  if (curCode.value !== '全部') list = list.filter((p) => p.id === curCode.value);
-  const kw = idKw.value.trim();
-  if (kw) list = list.filter((p) => p.name.includes(kw));
-  return list.slice().sort((a, b) => (idSort.value === 'desc' ? b.sales - a.sales : a.sales - b.sales));
-});
-const idThumbs = (pid: string) => materialsOfProduct(pid).slice().sort((a, b) => b.sales - a.sales).slice(0, 3);
-const expandSections = computed(() =>
-  !curId.value ? [] : MATERIAL_TYPES.map((t) => ({
-    type: t,
-    list: materialsOfProduct(curId.value!).filter((m) => m.type === t).sort((a, b) => b.sales - a.sales),
-  })).filter((s) => s.list.length > 0));
-const VIEW_OPTIONS = ['按使用次数', '全部素材'];
-const onViewChange = (v: string) => {
-  drawerMode.value = v === '按使用次数' ? 'top' : 'all';
-  curId.value = null;
+/* 视频卡⋮：查看/编辑/发布到/删除锚定气泡（原先点击直接进编辑）；删除为移除类操作走二次确认；
+   发布到仅剪辑成片可见，递交系列/素材预选复用素材发布页创建抽屉 */
+const { pos: morePos, open: openMorePop, close: closeMorePop } = useAnchorPop();
+const moreMat = ref<CbMaterial | null>(null);
+const moreList = ref<CbMaterial[]>([]);
+const openMore = (m: CbMaterial, list: CbMaterial[], e: MouseEvent) => {
+  moreMat.value = m;
+  moreList.value = list;
+  openMorePop(e.currentTarget as HTMLElement, 120, '.cb-morepop');
 };
-/* 全部素材工具：商品名称搜索（隐藏式：默认仅图标，点击展开输入框）＋销量升/降序 */
-const idKw = ref('');
-const idSearchOpen = ref(false);
-const idSearchRef = ref<HTMLInputElement | null>(null);
-const toggleIdSearch = () => {
-  idSearchOpen.value = !idSearchOpen.value;
-  if (idSearchOpen.value) void nextTick(() => idSearchRef.value?.focus());
-  else idKw.value = '';
+const moreAct = (act: '查看' | '编辑' | '发布到' | '删除') => {
+  const m = moreMat.value;
+  closeMorePop();
+  if (!m) return;
+  if (act === '查看') openPreview(moreList.value, m);
+  else if (act === '编辑') openEdit(m);
+  else if (act === '发布到') { if (drawer.value) requestPubCreate(drawer.value.id, m.id); }
+  else {
+    confirmBox.value = {
+      title: '删除素材',
+      message: `确认删除「${m.name}」？删除后不可恢复`,
+      onOk: () => {
+        const i = cbMaterials.findIndex((x) => x.id === m.id);
+        if (i >= 0) cbMaterials.splice(i, 1);
+        pushToast(`已删除素材「${m.name}」`);
+      },
+    };
+  }
 };
-const idSort = ref<'desc' | 'asc'>('desc');
-const SORT_OPTIONS = ['销量降序', '销量升序'];
-const onSortChange = (v: string) => { idSort.value = v === '销量升序' ? 'asc' : 'desc'; };
-watch(curCode, () => { curId.value = null; curType.value = defaultTypeOfGroup(curGroup.value); });
+
+watch(curCode, () => { curType.value = defaultTypeOfGroup(curGroup.value); });
 
 /* ---------- 素材看图：全屏暗幕查看器（规范同商品创建详情/知识库） ---------- */
 const pvList = ref<CbMaterial[]>([]);
@@ -314,8 +375,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
               <th style="width: 120px">系列编码</th>
               <SortTh label="关联ID数量" width="100px" :state="sortState('distinctId')" @sort="onSort('distinctId')" />
               <SortTh label="图片素材" width="88px" :state="sortState('imageCount')" @sort="onSort('imageCount')" />
-              <SortTh label="采集素材" width="88px" :state="sortState('collectCount')" @sort="onSort('collectCount')" />
-              <SortTh label="剪辑素材" width="88px" :state="sortState('editCount')" @sort="onSort('editCount')" />
+              <SortTh label="商品素材" width="88px" :state="sortState('collectCount')" @sort="onSort('collectCount')" />
+              <SortTh label="剪辑成片" width="88px" :state="sortState('editCount')" @sort="onSort('editCount')" />
               <th style="width: 84px">操作</th>
             </tr>
           </thead>
@@ -385,95 +446,57 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
           </div>
 
           <div class="cb-drawer-body" :class="{ 'cb-bd-nocodes': curGroup !== 0 }">
-            <!-- 工具行：左＝类型tab（按推荐）/ 搜索+排序（全部素材），右＝查看类型下拉，同一行对齐 -->
+            <!-- 工具行：类型tab（按使用次数 TOP 推荐，无查看类型切换） -->
             <div class="cb-toolbar">
-              <div v-if="drawerMode === 'top'" class="cb-typetabs">
+              <div class="cb-typetabs">
                 <button v-for="t in groupTypes" :key="t" class="cb-ttab" :class="curType === t ? 'on' : ''" @click="curType = t">{{ t }}</button>
               </div>
-              <div v-else-if="drawerMode === 'all'" class="cb-idtools">
-                <!-- 隐藏式搜索：默认仅图标；展开后图标收入输入框内右侧 -->
-                <div v-if="idSearchOpen" class="cb-idsearchwrap">
-                  <input ref="idSearchRef" class="cb-idsearch" :value="idKw" placeholder="搜索商品名称" @input="idKw = ($event.target as HTMLInputElement).value" />
-                  <button type="button" class="cb-idsearchbtn on" title="搜索商品名称" @click="toggleIdSearch">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
-                  </button>
-                </div>
-                <button v-else type="button" class="cb-idsearchbtn" title="搜索商品名称" @click="toggleIdSearch">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
-                </button>
-              </div>
-              <!-- 右侧：排序（仅全部素材）＋查看类型，同组靠右 -->
-              <div class="cb-toolright">
-                <BubbleSelect v-if="drawerMode === 'all'" class-name="cb-viewsel" :value="idSort === 'desc' ? '销量降序' : '销量升序'" :options="SORT_OPTIONS" @change="onSortChange" />
-                <BubbleSelect class-name="cb-viewsel" :value="drawerMode === 'top' ? '按使用次数' : '全部素材'" :options="VIEW_OPTIONS" @change="onViewChange" />
-              </div>
             </div>
-            <!-- 模式一：按类型 TOP10 推荐（无「全部」档，直接展示所选类型） -->
-            <template v-if="drawerMode === 'top'">
-              <div class="cb-sec">
-                <div v-if="topOf(curType).length" class="cb-sec-t">{{ curType }} · TOP{{ topOf(curType).length }}</div>
-                <div v-if="topOf(curType).length" class="cb-grid">
-                  <div v-for="(m, i) in topOf(curType)" :key="m.id" class="cb-card" @click="openPreview(topOf(curType), m)">
-                    <span class="cb-rank" :class="i < 3 ? 'hot' : ''">{{ i + 1 }}</span>
-                    <div class="cb-thumb">
-                      <img v-if="m.thumb" :src="m.thumb" :alt="m.name" /><div v-else class="cb-ph">{{ materialTypeIcon(m.type) }}</div>
-                      <i v-if="isVideoType(m.type)" class="cb-play" aria-hidden="true"></i>
-                      <button v-if="isVideoType(m.type)" type="button" class="cb-more" title="编辑视频信息" @click.stop="openEdit(m)">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg>
-                      </button>
-                      <span v-if="!isVideoType(m.type)" class="cb-norec-pop"><button type="button" @click.stop="askNoRec(m)">不再推荐</button></span>
-                    </div>
-                    <div class="cb-card-info">
-                      <div class="cb-card-name" :title="cardName(m)">{{ cardName(m) }}</div>
+            <!-- 按类型 TOP10 推荐（无「全部」档，直接展示所选类型） -->
+            <div class="cb-sec">
+              <div v-if="topOf(curType).length" class="cb-sec-t">{{ curType }} · TOP{{ topOf(curType).length }}</div>
+              <div v-if="topOf(curType).length || curType === '剪辑成片' || curType === '商品素材'" class="cb-grid" :class="curType === '剪辑成片' || curType === '商品素材' ? 'is-edit' : ''">
+                <div v-for="(m, i) in topOf(curType)" :key="m.id" class="cb-card" @click="openPreview(topOf(curType), m)">
+                  <span class="cb-rank" :class="i < 3 ? 'hot' : ''">{{ i + 1 }}</span>
+                  <div class="cb-thumb">
+                    <img v-if="m.thumb" :src="m.thumb" :alt="m.name" /><div v-else class="cb-ph">{{ materialTypeIcon(m.type) }}</div>
+                    <i v-if="isVideoType(m.type)" class="cb-play" aria-hidden="true"></i>
+                    <button v-if="isVideoType(m.type)" type="button" class="cb-more" title="更多操作" @click.stop="openMore(m, topOf(curType), $event)">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg>
+                    </button>
+                    <span v-if="!isVideoType(m.type)" class="cb-norec-pop"><button type="button" @click.stop="askNoRec(m)">不再推荐</button></span>
+                  </div>
+                  <div class="cb-card-info">
+                    <div class="cb-card-name" :title="cardName(m)">{{ cardName(m) }}</div>
+                    <!-- 剪辑成片卡改宽版式：横版缩略图＋名称/上传时间/创建人＋可用渠道标签行（渠道不再藏在编辑弹窗里） -->
+                    <template v-if="m.type === '剪辑成片'">
+                      <div class="cb-card-meta">上传时间：{{ m.uploadedAt }}</div>
+                      <div class="cb-card-meta">创建人：{{ m.uploader }}</div>
+                      <div class="cb-card-tags">
+                        <span v-for="c in m.channels ?? []" :key="c" class="cb-tag">{{ c }}</span>
+                        <span v-if="!(m.channels ?? []).length" class="cb-tag empty">无可用渠道</span>
+                      </div>
+                    </template>
+                    <template v-else>
                       <div class="cb-card-meta">使用次数 {{ m.versions.length }}</div>
                       <template v-if="isVideoType(m.type)">
                         <div class="cb-card-meta">创建人 {{ m.uploader }}</div>
                         <div class="cb-card-meta">创建时间 {{ m.uploadedAt }}</div>
                       </template>
-                    </div>
+                      <!-- 商品素材来源标签：采集入库／手动上传 -->
+                      <div v-if="m.type === '商品素材'" class="cb-card-tags"><span class="cb-tag">{{ m.source ?? '采集素材' }}</span></div>
+                    </template>
                   </div>
                 </div>
-                <div v-else class="cb-empty-inline">{{ (codeCounts[curType] || 0) ? '该类型暂无「生效」素材可推荐' : '暂无' + curType + '素材' }}</div>
+                <!-- 上传入口：剪辑成片/商品素材网格末尾虚线空槽，与素材卡同格同高 -->
+                <div v-if="curType === '剪辑成片' || curType === '商品素材'" class="cb-card cb-upload" @click.stop="openUpload">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></svg>
+                  <span class="t">上传{{ curType }}</span>
+                  <small>拖拽或选择视频文件</small>
+                </div>
               </div>
-            </template>
-
-            <!-- 模式二：全部素材＝编码关联的商品ID堆叠卡，点击展开该ID素材 -->
-            <template v-else-if="drawerMode === 'all'">
-              <div class="cb-idgrid">
-                <template v-for="p in idCards" :key="p.id">
-                  <div class="cb-idcard" :class="curId === p.id ? 'on' : ''" @click="curId = curId === p.id ? null : p.id">
-                    <div class="cb-stack">
-                      <img v-for="(m, i) in idThumbs(p.id)" :key="m.id" :class="'s' + i" :src="m.thumb" :alt="m.name" />
-                      <span class="cb-stack-badge">{{ materialsOfProduct(p.id).length }}</span>
-                    </div>
-                    <div class="cb-idcard-id">{{ p.id }}</div>
-                    <div class="cb-idcard-name" :title="p.shop + ' · ' + p.platform">{{ p.shop }} · {{ p.platform }}</div>
-                    <div class="cb-idcard-meta">销量 {{ fmtSales(p.sales) }}</div>
-                  </div>
-                  <!-- 展开内联在网格中：占整行并把后续ID卡挤下，不单独开模块 -->
-                  <div v-if="curId === p.id" class="cb-expand">
-                    <div v-for="sec in expandSections" :key="sec.type" class="cb-sec">
-                      <div class="cb-sec-t">{{ sec.type }} · {{ sec.list.length }}</div>
-                      <div class="cb-grid">
-                        <div v-for="m in sec.list" :key="m.id" class="cb-card" @click="openPreview(sec.list, m)">
-                          <span class="cb-risk" :class="m.status === '违规' ? 'risk' : 'ok'">{{ m.status === '违规' ? '风险' : '正常' }}</span>
-                          <div class="cb-thumb"><img v-if="m.thumb" :src="m.thumb" :alt="m.name" /><div v-else class="cb-ph">{{ materialTypeIcon(m.type) }}</div><i v-if="isVideoType(m.type)" class="cb-play" aria-hidden="true"></i><button v-if="isVideoType(m.type)" type="button" class="cb-more" title="编辑视频信息" @click.stop="editMat = m"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg></button></div>
-                          <div class="cb-card-info">
-                            <div class="cb-card-name" :title="cardName(m)">{{ cardName(m) }}</div>
-                            <div class="cb-card-meta">使用次数 {{ m.versions.length }}</div>
-                            <template v-if="isVideoType(m.type)">
-                              <div class="cb-card-meta">创建人 {{ m.uploader }}</div>
-                              <div class="cb-card-meta">创建时间 {{ m.uploadedAt }}</div>
-                            </template>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </template>
-              </div>
-              <div v-if="!idCards.length" class="cb-empty-inline">该编码下暂无关联商品ID</div>
-            </template>
+              <div v-else class="cb-empty-inline">{{ (codeCounts[curType] || 0) ? '该类型暂无「生效」素材可推荐' : '暂无' + curType }}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -518,8 +541,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
       </div>
     </Teleport>
 
+    <!-- 视频卡⋮菜单：查看/编辑/发布到/删除（删除为移除类操作，走上方二次确认）；
+         抽屉遮罩 z1500，气泡须抬到其上，故 Teleport + 固定定位 + 高于抽屉的 z -->
+    <Teleport to="body">
+      <div v-if="morePos" class="add-pop cb-morepop" :style="{ left: `${morePos.x}px`, top: `${morePos.y}px` }" @mousedown.stop>
+        <div class="add-pop-item" @click="moreAct('查看')">查看</div>
+        <div class="add-pop-item" @click="moreAct('编辑')">编辑</div>
+        <div v-if="moreMat?.type === '剪辑成片'" class="add-pop-item" @click="moreAct('发布到')">发布到</div>
+        <div class="add-pop-item danger" @click="moreAct('删除')">删除</div>
+      </div>
+    </Teleport>
+
     <!-- 编辑视频信息：视频类卡悬浮右上角⋮进入；输入名称＋拖拽/选择更换视频＋删除已有文件，
-         可用渠道仅剪辑素材维护。Modal 基础样式挂 .pm-page 作用域，需 pm-host 宿主层；抽屉遮罩 z1500，宿主层抬到其上 -->
+         可用渠道仅剪辑成片维护。Modal 基础样式挂 .pm-page 作用域，需 pm-host 宿主层；抽屉遮罩 z1500，宿主层抬到其上 -->
     <div v-if="editMat" class="pm-page pm-host cb-edit-host">
       <Modal title="编辑视频信息" :sub="editMat.name" size="md" @close="editMat = null">
         <div class="cb-edit">
@@ -527,7 +561,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
             <div class="cb-edit-label">名称</div>
             <input v-model="editName" class="sg-input cb-edit-name" placeholder="请输入视频名称" />
           </div>
-          <div v-if="editMat.type === '剪辑素材'" class="cb-edit-field">
+          <div v-if="editMat.type === '剪辑成片'" class="cb-edit-field">
             <div class="cb-edit-label">可用渠道</div>
             <MultiSelect class-name="sg-select cb-chansel" :options="CHANNEL_OPTIONS" :value="editChannels" placeholder="请选择可用渠道" @change="setChannels" />
           </div>
@@ -548,6 +582,40 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
           <div class="cb-edit-foot">
             <button class="sg-btn" @click="editMat = null">取消</button>
             <button class="sg-btn primary" @click="saveEdit">保存</button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+
+    <!-- 上传视频素材：与编辑视频信息同规格弹窗（名称/拖拽选择文件；可用渠道仅剪辑成片；两类均不区分商品编码） -->
+    <div v-if="uploadOpen" class="pm-page pm-host cb-edit-host">
+      <Modal :title="`上传${curType}`" :sub="drawer?.name ?? ''" size="md" @close="uploadOpen = false">
+        <div class="cb-edit">
+          <div class="cb-edit-field">
+            <div class="cb-edit-label">名称</div>
+            <input v-model="upName" class="sg-input cb-edit-name" placeholder="请输入素材名称" />
+          </div>
+          <div v-if="curType === '剪辑成片'" class="cb-edit-field">
+            <div class="cb-edit-label">可用渠道</div>
+            <MultiSelect class-name="sg-select cb-chansel" :options="CHANNEL_OPTIONS" :value="upChannels" placeholder="请选择可用渠道" @change="(v: string[]) => (upChannels = v)" />
+          </div>
+          <div class="cb-edit-drop" @click="pickUp" @dragover.prevent @drop="onUpDrop">
+            <span class="cb-edit-drop-ic">⭱</span>
+            <span>拖拽视频到此处或 <em>选择文件</em></span>
+            <small>单个文件不超过 500 MB</small>
+            <input ref="upInput" type="file" accept="video/*" multiple hidden @change="onUpFile" @click.stop />
+          </div>
+          <div class="cb-edit-files-t">已上传文件</div>
+          <div v-for="(f, i) in upFiles" :key="`${f.name}-${i}`" class="cb-edit-file">
+            <span class="cb-edit-file-ic">▶</span>
+            <span class="nm" :title="f.name">{{ f.name }}</span>
+            <span class="sz">{{ f.size }}</span>
+            <button type="button" class="rm" title="删除该视频" @click="dropUpFile(i)">×</button>
+          </div>
+          <div v-if="!upFiles.length" class="cb-edit-none">暂无视频文件，请拖拽或选择文件上传</div>
+          <div class="cb-edit-foot">
+            <button class="sg-btn" @click="uploadOpen = false">取消</button>
+            <button class="sg-btn primary" @click="saveUpload">保存</button>
           </div>
         </div>
       </Modal>
@@ -596,24 +664,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
 .cb-drawer-summary i { font-style: normal; color: #f0762b; font-size: 11px; margin-left: 2px; }
 .cb-dot { color: #c3c9d6; }
 
-/* 查看类型/排序下拉：无底色，文字右对齐＋间距＋箭头 */
-.cb-viewsel { min-width: 88px; }
-.cb-viewsel :deep(.bselect-trigger) { justify-content: flex-end; gap: 8px; font-size: 13px; color: #202532; }
-.cb-viewsel :deep(.bselect-text) { flex: none; }
-
-/* 工具行：左工具 + 右查看下拉，同一行对齐；下划线 tab 压在行底分隔线上 */
+/* 工具行：类型tab 下划线压在行底分隔线上 */
 .cb-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid #edf0f5; margin-bottom: 24px; }
-.cb-idtools { display: flex; align-items: center; gap: 16px; height: 40px; }
-.cb-toolright { display: flex; align-items: center; gap: 16px; }
-.cb-idsearch { width: 220px; height: 32px; padding: 0 34px 0 12px; border: 1px solid #e3e7ef; border-radius: 8px; background: #fff; font-size: 13px; color: #202532; outline: none; }
-.cb-idsearch::placeholder { color: #a6adbc; }
-.cb-idsearch:focus { border-color: #4f7cff; }
-.cb-idsearchwrap { position: relative; }
-.cb-idsearchwrap .cb-idsearchbtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
-.cb-idsearchwrap .cb-idsearchbtn:hover { background: transparent; }
-.cb-idsearchbtn { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #596070; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.cb-idsearchbtn:hover { background: #f5f7fb; color: #202532; }
-.cb-idsearchbtn.on { color: #4f7cff; }
 
 /* 类型 tab：下划线式 */
 .cb-typetabs { display: flex; gap: 32px; }
@@ -631,9 +683,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
 .cb-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0, 0, 0, .07); }
 .cb-rank { position: absolute; left: 6px; top: 6px; z-index: 2; width: 20px; height: 20px; border-radius: 6px; background: #cfd6e4; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
 .cb-rank.hot { background: #f0762b; }
-.cb-risk { position: absolute; right: 6px; top: 6px; z-index: 2; padding: 1px 8px; border-radius: 10px; font-size: 11px; line-height: 18px; color: #fff; }
-.cb-risk.ok { background: #22a06b; }
-.cb-risk.risk { background: #e5484d; }
 .cb-thumb { position: relative; aspect-ratio: 1 / 1; background: #eef0f5; display: grid; place-items: center; overflow: hidden; }
 .cb-thumb img { width: 100%; height: 100%; object-fit: cover; }
 /* 视频类素材播放按钮：常态隐藏，悬浮卡片时浮现于缩略图中央 */
@@ -644,6 +693,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
 .cb-more { position: absolute; top: 6px; right: 6px; z-index: 3; display: none; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .92); color: #445066; cursor: pointer; box-shadow: 0 1px 4px rgba(20, 24, 32, .12); transition: color .15s; }
 .cb-more:hover { color: #4f7cff; }
 .cb-card:hover .cb-more { display: inline-flex; }
+.cb-morepop { z-index: 1700; min-width: 96px; }
+/* 上传入口：剪辑成片网格末尾虚线空槽（与素材卡同格同高），悬浮边框着主色 */
+.cb-upload { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 220px; background: #f7f9ff; border: 1px dashed #b9c6e8; color: #4f7cff; }
+.cb-upload:hover { border-color: #4f7cff; }
+.cb-upload .t { font-size: 13px; font-weight: 600; color: #202532; }
+.cb-upload small { font-size: 11px; color: #98a0b3; }
 /* 编辑视频信息弹窗：名称/可用渠道标签置于控件上方，与下方「已上传文件」标题同字号同字重 */
 .cb-edit-host :deep(.mask) { z-index: 1600; }
 .cb-edit-field + .cb-edit-field { margin-top: 14px; }
@@ -676,24 +731,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onPvKey));
 .cb-card-info { padding: 10px 12px 12px; }
 .cb-card-name { font-size: 12px; color: #202532; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-card-meta { font-size: 11px; color: #8b92a1; margin-top: 2px; }
+/* 剪辑成片卡宽版式：三列网格＋横版缩略图（宽＞高）；可用渠道改实心标签行直展，无渠道置灰标签深一档 */
+.cb-grid.is-edit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cb-grid.is-edit .cb-thumb { aspect-ratio: 16 / 9; }
+.cb-card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cb-tag { padding: 2px 8px; border-radius: 4px; background: #eef2ff; color: #4f7cff; font-size: 11px; font-weight: 500; line-height: 16px; }
+.cb-tag.empty { background: #e3e6ee; color: #8b92a1; }
 .cb-empty-inline { padding: 28px; text-align: center; color: #a6adbc; font-size: 13px; background: #fafbfd; border-radius: 8px; }
-
-/* 全部素材：商品ID堆叠卡（小倾角/居中/副行省略）＋内联展开区 */
-.cb-idgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
-.cb-idcard { text-align: center; cursor: pointer; padding: 12px 6px; border-radius: 10px; transition: background .15s; }
-.cb-idcard:hover { background: #f5f7fb; }
-.cb-idcard.on { background: #eef2ff; }
-.cb-stack { position: relative; width: 124px; height: 86px; margin: 0 auto 10px; }
-.cb-stack img { position: absolute; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: #eef0f5; box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
-.cb-stack img.s0 { z-index: 3; left: 0; top: 8px; transform: rotate(-3deg); border: 2px solid #4f7cff; }
-.cb-stack img.s1 { z-index: 2; left: 24px; top: 3px; transform: rotate(2deg); }
-.cb-stack img.s2 { z-index: 1; left: 44px; top: 0; transform: rotate(5deg); }
-.cb-stack-badge { position: absolute; z-index: 4; right: 0; top: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #3a4152; color: #fff; font-size: 12px; font-weight: 600; display: grid; place-items: center; }
-.cb-idcard-id { font-family: 'SF Mono', Consolas, monospace; font-size: 13px; color: #4f7cff; font-weight: 600; }
-.cb-idcard-name { font-size: 11px; color: #8b92a1; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cb-idcard-meta { font-size: 11px; color: #8b92a1; margin-top: 2px; }
-.cb-expand { grid-column: 1 / -1; margin-top: 4px; padding: 16px 16px 4px; background: #f7f9fc; border-radius: 10px; }
-.cb-expand .cb-sec { margin-bottom: 20px; }
 
 /* 顶部商品编码豆腐块：全部 + 各编码，选中蓝底蓝字；副行仅素材数量 */
 .cb-codeblocks { display: flex; gap: 12px; overflow-x: auto; padding: 12px 24px 14px; border-bottom: 1px solid #edf0f5; }

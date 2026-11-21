@@ -397,25 +397,24 @@ const clickOpt = (g: ShopGood) => {
 /* 快捷创建（商品列表「创建任务」）：落一条「我发起·待处理」待办，待办任务模块可直接查看；
    优化周期写回商品挂「优化中」标签，标签行点「优化任务」看关联待办详情 */
 const onOptCreated = (p: TodoCreatePayload) => {
-  if (p.optCycle) {
-    const todo = todoFromDraft({
-      title: p.title,
-      priority: p.priority,
-      body: p.body,
-      files: p.files,
-      goods: p.goods,
-      senders: p.senders,
-      deadline: p.deadline,
-      type: p.type || '商品优化',
-      optPlan: p.optPlan,
-      optEnd: p.optEnd,
-      optCycle: p.optCycle,
-      shops: p.shops,
-      autoTo: p.senders.length ? undefined : '接待段',
-    });
-    QC_TODOS.push(todo);
-    p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
-  }
+  const todo = todoFromDraft({
+    title: p.title,
+    priority: p.priority,
+    body: p.body,
+    files: p.files,
+    goods: p.goods,
+    senders: p.senders,
+    deadline: p.deadline,
+    type: p.type || '商品优化',
+    optPlan: p.optPlan,
+    optEnd: p.optEnd,
+    optCycle: p.optCycle,
+    shops: p.shops,
+    autoTo: p.senders.length ? undefined : '接待段',
+  });
+  QC_TODOS.push(todo);
+  /* 即时生效方案（禁用/下架）无周期：不写回 optTask，列表侧按创建日→最迟处理日合成对比窗口 */
+  if (p.optCycle) p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
   optGood.value = null;
 };
 /* 关联待办详情「关联商品」点击：关抽屉并按商品ID查询本列表（跨模块查看复用现有页面） */

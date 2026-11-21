@@ -189,7 +189,8 @@ watch(vsImgHandoff, (v) => {
     images.value = urls.map((url, i) => ({ id: ++imgSeq, url, name: url.split('/').pop() || `商品图${i + 1}` }));
   }
   pushToast(`已带入 ${urls.length} 张商品图到生图`);
-});
+  vsImgHandoff.value = null;
+}, { immediate: true });
 
 const addMenuOpen = ref(false);
 const libPopOpen = ref(false);

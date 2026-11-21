@@ -1654,6 +1654,9 @@
 /* 场景工具行：平台页签（左）＋星级筛选下拉（右端），评价场景商品维度仅下拉 */
 .qc-center-page .qc-d-platrow { display: flex; align-items: center; gap: 12px; }
 .qc-center-page .qc-d-platrow .qc-rev-rate-sel { margin-left: auto; width: 168px; flex: none; }
+/* 触发器无边框：文案右贴箭头（间距 8px），空量留在左侧不可见，避免文案与 icon 之间空出一段 */
+.qc-center-page .qc-d-platrow .qc-rev-rate-sel .bselect-trigger { justify-content: flex-end; }
+.qc-center-page .qc-d-platrow .qc-rev-rate-sel .bselect-text { flex: none; }
 /* 评价晒图/视频缩略图行 */
 .qc-center-page .qc-rev-media { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .qc-center-page .qc-rev-thumb { position: relative; width: 72px; height: 72px; flex: none; border-radius: 8px; overflow: hidden; background: #f2f4f8; border: 1px solid var(--border-2); }
@@ -2352,7 +2355,8 @@
 .qc-center-page .sg-hit-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 未选态「全部类型」为占位语义：同 BubbleSelect .ph 取 --color-placeholder */
 .qc-center-page .sg-hit-label.ph { color: var(--color-placeholder); font-weight: 400; }
-.qc-center-page .sg-hit-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 100; width: 480px; background: #fff; border: 1px solid #e5e6eb; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+/* 右缘对齐触发器列：固定 480 宽若左对齐，窄窗口下会超出视口右边界 */
+.qc-center-page .sg-hit-popover { position: absolute; top: calc(100% + 6px); left: auto; right: 0; z-index: 100; width: 480px; background: #fff; border: 1px solid #e5e6eb; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
 .qc-center-page .sg-hit-search { padding: 10px 12px; border-bottom: 1px solid #f0f2f5; }
 .qc-center-page .sg-hit-search .sg-input { width: 100%; height: 30px; padding: 0 10px; font-size: var(--fs-aux); }
 .qc-center-page .sg-hit-body { display: flex; height: 280px; }

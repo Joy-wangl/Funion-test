@@ -35,10 +35,8 @@ import QcProblemDef from './QcProblemDef.vue';
 import QcShopList from './QcShopList.vue';
 import QcShopGoods from './QcShopGoods.vue';
 import QcHitManage from './QcHitManage.vue';
-import QcPerm from './QcPerm.vue';
-import QcPermDept from './QcPermDept.vue';
-import QcPermRole from './QcPermRole.vue';
-import QcAuditConfig from './QcAuditConfig.vue';
+import QcPermMember from './QcPermMember.vue';
+import QcPermPost from './QcPermPost.vue';
 import QcMetricCfg from './QcMetricCfg.vue';
 import QcReviewList from './QcReviewList.vue';
 import QcViolation from './QcViolation.vue';
@@ -54,7 +52,7 @@ import '../quality2/qc2.css';
 /* React 版 App.tsx 静态引入 OpsCenter 使 sg-* 筛选样式全局生效，此处对齐 */
 import '../ops-center/OpsCenter.css';
 
-type View = 'dashboard' | 'series' | 'cfg' | 'after' | 'hit' | 'pdef' | 'shop' | 'violation' | 'perm' | 'appeal' | 'audit' | 'mcfg' | 'todo' | 'opt' | 'csmon';
+type View = 'dashboard' | 'series' | 'cfg' | 'after' | 'hit' | 'pdef' | 'shop' | 'violation' | 'perm' | 'appeal' | 'mcfg' | 'todo' | 'opt' | 'csmon';
 /** 壳级模式：原功能（问题类型驱动）/ 商品标签（数据概览的标签模块切换，左侧菜单不变） */
 type Mode = 'legacy' | 'tags';
 
@@ -85,14 +83,13 @@ const NAV_ICONS: Record<string, string> = {
   shop: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/>',
   violation: '<path d="M12 3l8 3v6c0 4.6-3.2 8-8 9.5C7.2 20 4 16.6 4 12V6z"/><path d="M12 8v4.5"/><circle cx="12" cy="16" r=".6" fill="currentColor" stroke="none"/>',
   perm: '<path d="M12 3l7 3v6c0 4.4-2.9 7.5-7 9-4.1-1.5-7-4.6-7-9V6Z"/><path d="m9.3 11.8 2 2 3.4-3.6"/>',
-  audit: '<path d="M12 3v18"/><path d="M4 7h16"/><path d="M6 7l-2.6 5.6a3.2 3.2 0 0 0 6.4 0L7.2 7"/><path d="M18 7l-2.6 5.6a3.2 3.2 0 0 0 6.4 0L19.2 7"/>',
   csmon: '<path d="M4 13a8 8 0 0 1 16 0"/><rect x="2.5" y="13" width="4" height="6" rx="1.5"/><rect x="17.5" y="13" width="4" height="6" rx="1.5"/><path d="M19.5 19v.5a2 2 0 0 1-2 2H14"/>',
 };
 const NAV_ICON_SVG = (k: string) =>
   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${NAV_ICONS[k] ?? ''}</svg>`;
 /* 权限管理父级分组：展开态 + 当前子页 */
 const permOpen = ref(true);
-type PermView = 'member' | 'dept' | 'role';
+type PermView = 'member' | 'post';
 const permView = ref<PermView>('member');
 /* 店铺监控父级分组：店铺列表 / 店铺商品 / 售后数据 / 评价数据 子路由（数据概览页已按用户指令删除） */
 const shopOpen = ref(true);
@@ -159,50 +156,47 @@ watch(view, () => { optTodoId.value = null; });
 /* 快捷创建（监控列表「优化任务」）：落一条「我发起·待处理」待办，待办任务模块可直接查看；
    优化周期写回编码解析出的店铺商品（挂优化中标签＋趋势色带） */
 const onSeriesOptCreated = (p: TodoCreatePayload) => {
-  if (p.optCycle) {
-    const todo = todoFromDraft({
-      title: p.title,
-      priority: p.priority,
-      body: p.body,
-      files: p.files,
-      goods: p.goods,
-      senders: p.senders,
-      deadline: p.deadline,
-      type: p.type || '系列编码优化',
-      optPlan: p.optPlan,
-      optEnd: p.optEnd,
-      optCycle: p.optCycle,
-      shops: p.shops,
-      autoTo: p.senders.length ? undefined : '接待段',
-    });
-    QC_TODOS.push(todo);
-    p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
-  }
+  const todo = todoFromDraft({
+    title: p.title,
+    priority: p.priority,
+    body: p.body,
+    files: p.files,
+    goods: p.goods,
+    senders: p.senders,
+    deadline: p.deadline,
+    type: p.type || '系列编码优化',
+    optPlan: p.optPlan,
+    optEnd: p.optEnd,
+    optCycle: p.optCycle,
+    shops: p.shops,
+    autoTo: p.senders.length ? undefined : '接待段',
+  });
+  QC_TODOS.push(todo);
+  /* 即时生效方案（编码禁用）无优化周期：不写回 optTask，仅落待办 */
+  if (p.optCycle) p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
   optSeries.value = null;
 };
 /* 店铺分监控-店铺列表「创建任务」：预设该店铺与店铺优化类型，抽屉内关联店铺已预选；
    提交后把优化周期写回店铺旗下全部商品（店铺级态由 shopOptOf 派生→挂标签），并落一条「店铺优化」待办 */
 const optShop = ref<OnlineShop | null>(null);
 const onShopOptCreated = (p: TodoCreatePayload) => {
-  if (p.optCycle) {
-    const todo = todoFromDraft({
-      title: p.title,
-      priority: p.priority,
-      body: p.body,
-      files: p.files,
-      goods: p.goods,
-      senders: p.senders,
-      deadline: p.deadline,
-      type: p.type || '店铺优化',
-      optPlan: p.optPlan,
-      optEnd: p.optEnd,
-      optCycle: p.optCycle,
-      shops: p.shops,
-      autoTo: p.senders.length ? undefined : '接待段',
-    });
-    QC_TODOS.push(todo);
-    p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
-  }
+  const todo = todoFromDraft({
+    title: p.title,
+    priority: p.priority,
+    body: p.body,
+    files: p.files,
+    goods: p.goods,
+    senders: p.senders,
+    deadline: p.deadline,
+    type: p.type || '店铺优化',
+    optPlan: p.optPlan,
+    optEnd: p.optEnd,
+    optCycle: p.optCycle,
+    shops: p.shops,
+    autoTo: p.senders.length ? undefined : '接待段',
+  });
+  QC_TODOS.push(todo);
+  if (p.optCycle) p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
   optShop.value = null;
 };
 /* 待办详情「关联商品」点击：跳店铺监控·店铺商品并按商品ID查询（种子由 QcShopGoods 消费后清空） */
@@ -606,11 +600,6 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
         ><span class="qc-nav-text">问题商品定义</span></div>
         <div
           class="qc-nav qc-subnav"
-          :class="view === 'audit' ? 'active' : ''"
-          @click="view = 'audit'"
-        ><span class="qc-nav-text">权重与豁免</span></div>
-        <div
-          class="qc-nav qc-subnav"
           :class="view === 'mcfg' ? 'active' : ''"
           @click="view = 'mcfg'"
         ><span class="qc-nav-text">指标配置</span></div>
@@ -635,14 +624,9 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
           ><span class="qc-nav-text">成员管理</span></div>
           <div
             class="qc-nav qc-subnav"
-            :class="view === 'perm' && permView === 'dept' ? 'active' : ''"
-            @click="view = 'perm'; permView = 'dept'"
-          ><span class="qc-nav-text">部门管理</span></div>
-          <div
-            class="qc-nav qc-subnav"
-            :class="view === 'perm' && permView === 'role' ? 'active' : ''"
-            @click="view = 'perm'; permView = 'role'"
-          ><span class="qc-nav-text">角色管理</span></div>
+            :class="view === 'perm' && permView === 'post' ? 'active' : ''"
+            @click="view = 'perm'; permView = 'post'"
+          ><span class="qc-nav-text">岗位管理</span></div>
         </div>
       </template>
       <div
@@ -749,10 +733,8 @@ const onTrendStat = (st: PlatformStat, label: string, seriesCode: string) => {
         :on-shop-view-opt="online ? (s: OnlineShop) => (optTodoId = shopOptOf(s)?.task.todoId ?? null) : undefined"
       />
       <QcShopGoods v-else-if="view === 'shop' && shopView === 'goods'" />
-      <QcPerm v-else-if="view === 'perm' && permView === 'member'" />
-      <QcPermDept v-else-if="view === 'perm' && permView === 'dept'" />
-      <QcPermRole v-else-if="view === 'perm' && permView === 'role'" />
-      <QcAuditConfig v-else-if="view === 'audit'" />
+      <QcPermMember v-else-if="view === 'perm' && permView === 'member'" />
+      <QcPermPost v-else-if="view === 'perm' && permView === 'post'" />
       <QcMetricCfg v-else-if="view === 'mcfg'" />
       <Qc2Config
         v-else

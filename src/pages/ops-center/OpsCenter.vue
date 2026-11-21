@@ -35,8 +35,8 @@ import MemberPermissionPage from './MemberPermissionPage.vue';
 import OpsGroupManagement from '../permission/OpsGroupManagement.vue';
 import ReviewAppealPage from './ReviewAppealPage.vue';
 import CodeKbMaterial from '../code-kb/CodeKbMaterial.vue';
-import VideoStudio from '../code-kb/VideoStudio.vue';
 import CollectTaskPage from '../code-kb/CollectTaskPage.vue';
+import MaterialPubPage from '../code-kb/MaterialPubPage.vue';
 import { BL_PLATS } from './platformBlacklistData';
 
 type PageKey =
@@ -69,8 +69,8 @@ type PageKey =
   | 'aiAssistant'
   | 'reviewAppeal'
   | 'codeKbMaterial'
-  | 'videoStudio'
-  | 'collectTask';
+  | 'collectTask'
+  | 'materialPub';
 
 /** 智能运营中心外壳：侧边栏 + 页面切换（与 preview.html 行为一致） */
 /* 收起状态仅本模块内生效并独立持久化，不影响其他顶部 tab 的侧边栏 */
@@ -174,7 +174,7 @@ const railMenus: Record<string, { title: string; subs: RailSub[] }> = {
   strategy: { title: '商品策略', subs: [{ name: '商品策略', target: 'strategy' }] },
   automation: { title: '自动化中心', subs: [{ name: '自动化配置', target: 'move' }] },
   appeal: { title: '申诉中心', subs: [{ name: '评价申诉', target: 'reviewAppeal' }] },
-  codeKb: { title: '系列编码知识库', subs: [{ name: '系列编码素材库', target: 'codeKbMaterial' }, { name: '素材中心', target: 'videoStudio' }, { name: '采集任务管理', target: 'collectTask' }] },
+  codeKb: { title: '系列编码知识库', subs: [{ name: '系列编码素材库', target: 'codeKbMaterial' }, { name: '素材发布', target: 'materialPub' }, { name: '采集任务管理', target: 'collectTask' }] },
   blLib: { title: '黑品库', subs: BL_PLATS.map((p) => ({ name: p, target: 'platBlV1' as PageKey })) },
   permission: { title: '设置', subs: permItems.map((p) => ({ name: p.name, target: p.target })) },
 };
@@ -318,8 +318,8 @@ provide('opsGoodsLocate', onMsgJump);
             <div class="subnav" :class="page === 'codeKbMaterial' ? 'active' : ''" @click.stop="onSubnav('codeKbMaterial', 'codeKbMaterial')">
               系列编码素材库
             </div>
-            <div class="subnav" :class="page === 'videoStudio' ? 'active' : ''" @click.stop="onSubnav('videoStudio', 'videoStudio')">
-              素材中心
+            <div class="subnav" :class="page === 'materialPub' ? 'active' : ''" @click.stop="onSubnav('materialPub', 'materialPub')">
+              素材发布
             </div>
             <div class="subnav" :class="page === 'collectTask' ? 'active' : ''" @click.stop="onSubnav('collectTask', 'collectTask')">
               采集任务管理
@@ -491,11 +491,11 @@ provide('opsGoodsLocate', onMsgJump);
           <section :class="pageCls('codeKbMaterial')">
             <CodeKbMaterial />
           </section>
-          <section :class="pageCls('videoStudio')">
-            <VideoStudio />
-          </section>
           <section :class="pageCls('collectTask')">
             <CollectTaskPage />
+          </section>
+          <section :class="pageCls('materialPub')">
+            <MaterialPubPage />
           </section>
         </div>
         </main>

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-/* ---------- 维度分指标配置（统一表）：原「权重配置指标表」与「维度分指标配置」合一——
-   指标＝配置项（数据类型/数据来源/维度内权重/满分线/零分线），取代写死指标；按平台独立存储。
-   editable=true：指标配置页（新增/编辑/删除）；只读：权重与豁免原页 ---------- */
+/* ---------- 维度分指标配置（统一表）：指标＝配置项（数据类型/数据来源/维度内权重/满分线/零分线），取代写死指标；
+   按平台×配置维度独立存储（scope 变化经 :key 重挂载整段换存档）。 ---------- */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import MultiSelect from '../../components/MultiSelect.vue';
 import { pushToast } from '../../components/toast';
-import type { AuditPlat } from './qcAuditData';
+import type { AuditPlat, AuditScope } from './qcAuditData';
 import {
   CFG_DIMS, CFG_DIM_CN, CFG_DIM_COLOR, CFG_DTYPES, CFG_DTYPE_META, FIXED_REAL_TYPES,
   realMetricNames, realCaliberOf, HIT_SCOPES, HIT_SCOPE_LABEL, hitSelLabel,
@@ -16,18 +15,18 @@ import {
 } from './qcMetricCfgData';
 import '../knowledge/Knowledge.css';
 
-const props = withDefaults(defineProps<{ plat: AuditPlat; editable?: boolean }>(), { editable: false });
+const props = withDefaults(defineProps<{ plat: AuditPlat; scope?: AuditScope }>(), { scope: 'product' });
 
-/* 配置按平台独立持有：切换平台即整段换口径 */
-const metrics = ref<CfgMetric[]>(loadCfgMetrics(props.plat));
+/* 配置按平台×维度独立持有：切换即整段换口径 */
+const metrics = ref<CfgMetric[]>(loadCfgMetrics(props.plat, props.scope));
 /* 合计≠100% 的配置不落盘（同权重页保存校验口径）；调整回 100% 后随下次改动自动落盘 */
-const persist = () => { if (CFG_DIMS.some((d) => indSum(d) !== 100)) return; saveCfgMetrics(props.plat, metrics.value); };
+const persist = () => { if (CFG_DIMS.some((d) => indSum(d) !== 100)) return; saveCfgMetrics(props.plat, metrics.value, props.scope); };
 const now = () => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
-watch(() => props.plat, (p) => { metrics.value = loadCfgMetrics(p); closeModal(); kw.value = ''; editingDims.value = {}; });
+watch(() => props.plat, (p) => { metrics.value = loadCfgMetrics(p, props.scope); closeModal(); kw.value = ''; editingDims.value = {}; });
 
 const kw = ref('');
 const rowsOf = (d: CfgDim) => metrics.value.filter((m) =>
@@ -40,12 +39,15 @@ const isEditing = (d: CfgDim) => !!editingDims.value[d];
 const setEditing = (d: CfgDim, v: boolean) => { editingDims.value = { ...editingDims.value, [d]: v }; };
 
 /* 新增/编辑：右侧抽屉表单。归属维度不在表单内——从哪个维度模块点「新增指标」即归属该维度。
-   字段序＝指标名称→数据类型→（真实:指标 / 命中:命中来源→问题小类跨大类合并）→维度内权重→满分线→零分线 */
+   字段序＝指标名称→数据类型→（真实:指标 / 命中:命中来源→问题小类跨大类合并）；
+   维度内权重/满分线/零分线不在抽屉内——统一在列表编辑态行内配置（抽屉里配置繁琐） */
 const showModal = ref(false);
 const editing = ref<CfgMetric | null>(null);
 const SUB_ALL = '按大类口径（全部小类）';
-interface Form { dim: CfgDim; dtype: CfgDType; name: string; metric: string; cats: string[]; subs: Record<string, string[]>; scope: HitScope; weight: number; fullLine: number; zeroLine: number; }
-const form = ref<Form>({ dim: '商品', dtype: '差评率', name: '', metric: '差评率', cats: [], subs: {}, scope: '全部', weight: 0, fullLine: 0, zeroLine: 0 });
+/* 大类内「取消全部选中」哨兵：与 subs 空（全部口径）区分开 */
+const SUB_NONE = '__none__';
+interface Form { dim: CfgDim; dtype: CfgDType; name: string; metric: string; cats: string[]; subs: Record<string, string[]>; scope: HitScope; }
+const form = ref<Form>({ dim: '商品', dtype: '差评率', name: '', metric: '差评率', cats: [], subs: {}, scope: '全部' });
 const CAT_OPTS = catNames();
 /* 每个数据源全局只能配置一次：已被任一维度配置的真实指标（固定档以类型名为指标名） */
 const usedReal = computed(() => new Set(metrics.value.filter((m) => m.dtype !== '命中问题' && m.id !== (editing.value?.id ?? null)).map((m) => m.metric)));
@@ -63,8 +65,8 @@ const dtypeOpts = computed(() => CFG_DTYPES.map((t) => ({
 })));
 const firstMetricOf = (dtype: CfgDType): string => (FIXED_REAL_TYPES.includes(dtype) ? dtype : realMetricNames(dtype)[0] ?? '');
 const blankOf = (dtype: CfgDType): Form => dtype === '命中问题'
-  ? { dim: form.value.dim, dtype, name: form.value.name, metric: '', cats: CAT_OPTS[0] ? [CAT_OPTS[0]] : [], subs: {}, scope: form.value.scope, weight: form.value.weight, fullLine: form.value.fullLine, zeroLine: form.value.zeroLine }
-  : { dim: form.value.dim, dtype, name: form.value.name, metric: firstMetricOf(dtype), cats: [], subs: {}, scope: form.value.scope, weight: form.value.weight, fullLine: form.value.fullLine, zeroLine: form.value.zeroLine };
+  ? { dim: form.value.dim, dtype, name: form.value.name, metric: '', cats: CAT_OPTS[0] ? [CAT_OPTS[0]] : [], subs: {}, scope: form.value.scope }
+  : { dim: form.value.dim, dtype, name: form.value.name, metric: firstMetricOf(dtype), cats: [], subs: {}, scope: form.value.scope };
 /* 新增默认落在首个未占用的数据源（全占则回落命中问题），避免开档即撞全局唯一校验 */
 const firstFreeReal = (): { dtype: CfgDType; metric: string } | null => {
   const free = FIXED_REAL_TYPES.find((t) => !usedReal.value.has(t));
@@ -77,7 +79,7 @@ const openAdd = (d?: CfgDim) => {
   const free = firstFreeReal();
   form.value = {
     dim: d ?? '商品', dtype: free ? free.dtype : '命中问题', name: '', metric: free ? free.metric : '',
-    cats: free ? [] : CAT_OPTS[0] ? [CAT_OPTS[0]] : [], subs: {}, scope: '全部', weight: 0, fullLine: 0, zeroLine: 0,
+    cats: free ? [] : CAT_OPTS[0] ? [CAT_OPTS[0]] : [], subs: {}, scope: '全部',
   };
   showModal.value = true;
 };
@@ -90,12 +92,11 @@ const openEdit = (m: CfgMetric) => {
   form.value = {
     dim: m.dim, dtype: m.dtype, name: m.name, metric: m.metric,
     cats, subs, scope: hit ? m.scope : '全部',
-    weight: m.weight, fullLine: m.fullLine, zeroLine: m.zeroLine,
   };
   showModal.value = true;
 };
 const closeModal = () => { showModal.value = false; };
-const pickDtype = (t: string) => { form.value = { ...blankOf(t as CfgDType), dim: form.value.dim, weight: form.value.weight, fullLine: form.value.fullLine, zeroLine: form.value.zeroLine }; };
+const pickDtype = (t: string) => { form.value = { ...blankOf(t as CfgDType), dim: form.value.dim }; };
 const onCatsChange = (v: string[]) => {
   const next: Record<string, string[]> = {};
   for (const c of v) next[c] = form.value.subs[c] ?? [];
@@ -108,13 +109,15 @@ const removeCat = (c: string) => {
   delete next[c];
   form.value.subs = next;
 };
-/* 全部＝该大类全部小类口径（subs 空）；选全部时所有小类标签同显选中态，点单个标签即从全选中剔除（已被其它指标占用的小类自动排除）；
-   勾满全部小类归一为空（回到全部态），取消到最后一条再取消也回到全部态 */
+/* 问题小类三态（每大类独立）：①subs 空＝「全部」口径（全部 chip 与所有小类标签同显选中）；
+   ②点「全部」→取消全部选中（哨兵态，所有标签灭）；③未选全部时逐个点满所有可选小类→自动归一为「全部」。
+   全部态下点单个标签＝从全选中剔除该标签（已被其它指标占用的小类自动排除）；取消到最后一条即落入②的未选中态 */
 const pickSub = (c: string, s: string) => {
   const all = subsOfCat(c);
   const cur = form.value.subs[c] ?? [];
   let next: string[];
-  if (s === SUB_ALL) next = [];
+  if (s === SUB_ALL) next = cur.length || cur.includes(SUB_NONE) ? [] : [SUB_NONE];
+  else if (cur.includes(SUB_NONE)) next = [s];
   else if (!cur.length) next = all.filter((x) => x !== s && !subUsed(c, x));
   else next = cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
   if (next.length === all.length) next = [];
@@ -122,6 +125,7 @@ const pickSub = (c: string, s: string) => {
 };
 const subOn = (c: string, s: string) => {
   const cur = form.value.subs[c] ?? [];
+  if (cur.includes(SUB_NONE)) return false;
   return !cur.length || cur.includes(s);
 };
 /* 命中小类同样全局只能配置一次：其它行已配置的小类（含该大类全部小类档）置灰 */
@@ -176,10 +180,6 @@ const submit = () => {
   const f = form.value;
   const name = f.name.trim();
   if (!name) return pushToast('请填写指标名称');
-  if (f.weight < 0 || f.weight > 100) return pushToast('维度内权重需在 0~100 之间');
-  if (f.zeroLine <= f.fullLine) return pushToast('零分线需大于满分线');
-  const afterSum = metrics.value.filter((m) => m.dim === f.dim && m.id !== (editing.value?.id ?? null)).reduce((a, b) => a + (b.weight || 0), 0) + f.weight;
-  if (afterSum !== 100) return pushToast(`「${CFG_DIM_CN[f.dim]}」权重合计需为 100%（保存后为 ${afterSum}%），请调整后再保存`, 'error');
   const editId = editing.value?.id ?? null;
   if (metrics.value.some((m) => m.id !== editId && m.dim === f.dim && m.name === name)) {
     return pushToast(`「${CFG_DIM_CN[f.dim]}」已存在同名指标，请换一个名称区分`);
@@ -189,6 +189,7 @@ const submit = () => {
     const hits: { cat: string; sub: string }[] = [];
     for (const c of f.cats) {
       const sel = f.subs[c] ?? [];
+      if (sel.includes(SUB_NONE)) return pushToast(`「${c}」未选择任何问题小类，请选择小类或点「全部」`, 'error');
       if (!sel.length) hits.push({ cat: c, sub: '' });
       else for (const s of sel) hits.push({ cat: c, sub: s });
     }
@@ -197,12 +198,13 @@ const submit = () => {
       const dup = metrics.value.find((m) => m.id !== editId && m.dtype === '命中问题' && m.hits.some((x) => x.cat === h.cat && (x.sub === h.sub || x.sub === '' || h.sub === '')));
       if (dup) return pushToast(`命中小类「${hitSelLabel(h)}」已在「${CFG_DIM_CN[dup.dim]}」配置，每个数据源只能选择一次`, 'error');
     }
+    /* 权重/满分线/零分线不在抽屉配置：新增行落 0，保存后在列表编辑态行内调整（合计回 100% 自动落盘） */
     if (editing.value) {
-      Object.assign(editing.value, { name, hits, scope: f.scope, weight: f.weight, fullLine: f.fullLine, zeroLine: f.zeroLine, updatedAt: now() });
+      Object.assign(editing.value, { name, hits, scope: f.scope, updatedAt: now() });
       pushToast('指标配置已更新');
     } else {
-      metrics.value.push({ id: `mc${Date.now()}`, dim: f.dim, dtype: '命中问题', metric: '', name, hits, scope: f.scope, weight: f.weight, fullLine: f.fullLine, zeroLine: f.zeroLine, demo: f.fullLine, updatedAt: now() });
-      pushToast('指标已新增');
+      metrics.value.push({ id: `mc${Date.now()}`, dim: f.dim, dtype: '命中问题', metric: '', name, hits, scope: f.scope, weight: 0, fullLine: 0, zeroLine: 0, demo: 0, updatedAt: now() });
+      pushToast('指标已新增，请在列表行内配置权重与满分线/零分线');
     }
     persist();
     showModal.value = false;
@@ -213,11 +215,11 @@ const submit = () => {
   const dupReal = metrics.value.find((m) => m.id !== editId && m.dtype !== '命中问题' && m.metric === f.metric);
   if (dupReal) return pushToast(`数据源「${f.metric}」已在「${CFG_DIM_CN[dupReal.dim]}」配置，每个数据源只能选择一次`, 'error');
   if (editing.value) {
-    Object.assign(editing.value, { name, dtype: f.dtype, metric: f.metric, hits: [], weight: f.weight, fullLine: f.fullLine, zeroLine: f.zeroLine, updatedAt: now() });
+    Object.assign(editing.value, { name, dtype: f.dtype, metric: f.metric, hits: [], updatedAt: now() });
     pushToast('指标配置已更新');
   } else {
-    metrics.value.push({ id: `mc${Date.now()}`, dim: f.dim, dtype: f.dtype, metric: f.metric, name, hits: [], scope: '全部', weight: f.weight, fullLine: f.fullLine, zeroLine: f.zeroLine, demo: f.fullLine, updatedAt: now() });
-    pushToast('指标已新增');
+    metrics.value.push({ id: `mc${Date.now()}`, dim: f.dim, dtype: f.dtype, metric: f.metric, name, hits: [], scope: '全部', weight: 0, fullLine: 0, zeroLine: 0, demo: 0, updatedAt: now() });
+    pushToast('指标已新增，请在列表行内配置权重与满分线/零分线');
   }
   persist();
   showModal.value = false;
@@ -239,8 +241,8 @@ const finishEdit = (d: CfgDim) => {
   if (indSum(d) !== 100) return pushToast(`「${CFG_DIM_CN[d]}」权重合计需为 100%（当前 ${indSum(d)}%），请调整后再保存`, 'error');
   setEditing(d, false);
 };
-const dirty = () => JSON.stringify(metrics.value) !== JSON.stringify(loadCfgMetrics(props.plat));
-const blockPlatChange = () => (showModal.value || dirty()) && !window.confirm(`正在编辑「${props.plat}」指标配置，切换平台将放弃未保存的修改，是否继续？`);
+const dirty = () => JSON.stringify(metrics.value) !== JSON.stringify(loadCfgMetrics(props.plat, props.scope));
+const blockPlatChange = () => (showModal.value || dirty()) && !window.confirm(`正在编辑「${props.plat}」指标配置，切换平台/配置维度将放弃未保存的修改，是否继续？`);
 defineExpose({ blockPlatChange });
 </script>
 
@@ -266,16 +268,14 @@ defineExpose({ blockPlatChange });
         <span class="qc-au-dimsum" :class="indSum(d) !== 100 ? 'bad' : ''">合计 {{ indSum(d) }}%</span>
         <span class="qc-cfg-count">共 {{ allOf(d).length }} 条</span>
         <div class="qc-cfg-dimops">
-          <template v-if="editable">
-            <template v-if="isEditing(d)">
-              <button type="button" class="sg-btn primary sm" @click="openAdd(d)">
-                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
-                新增指标
-              </button>
-              <button type="button" class="sg-btn sm" @click="finishEdit(d)">完成</button>
-            </template>
-            <button v-else type="button" class="sg-btn primary sm" @click="setEditing(d, true)">编辑</button>
+          <template v-if="isEditing(d)">
+            <button type="button" class="sg-btn primary sm" @click="openAdd(d)">
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
+              新增指标
+            </button>
+            <button type="button" class="sg-btn sm" @click="finishEdit(d)">完成</button>
           </template>
+          <button v-else type="button" class="sg-btn primary sm" @click="setEditing(d, true)">编辑</button>
         </div>
       </div>
       <div v-if="indSum(d) !== 100" class="qc-cfg-sumerr">维度内权重合计需为 100%（当前 {{ indSum(d) }}%），调整回 100% 后自动保存</div>
@@ -289,7 +289,7 @@ defineExpose({ blockPlatChange });
             <th class="qc-au-c" style="width: 100px">权重(%)</th>
             <th class="qc-au-c" style="width: 90px">满分线</th>
             <th class="qc-au-c" style="width: 90px">零分线</th>
-            <th v-if="editable && isEditing(d)" style="width: 120px">操作</th>
+            <th v-if="isEditing(d)" style="width: 120px">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -308,18 +308,18 @@ defineExpose({ blockPlatChange });
               <span v-else class="qc-au-src">{{ srcLabelsOf(m)[0] }}</span>
             </td>
             <td class="qc-au-c qc-au-mono">
-              <input v-if="editable && isEditing(d)" class="qc-au-num sm" :class="indSum(d) !== 100 ? 'err' : ''" type="number" min="0" max="100" :value="m.weight" @input="setNum(m, 'weight', Number(($event.target as HTMLInputElement).value), 0, 100)">
+              <input v-if="isEditing(d)" class="qc-au-num sm" :class="indSum(d) !== 100 ? 'err' : ''" type="number" min="0" max="100" :value="m.weight" @input="setNum(m, 'weight', Number(($event.target as HTMLInputElement).value), 0, 100)">
               <template v-else>{{ m.weight }}</template>
             </td>
             <td class="qc-au-c qc-au-mono">
-              <input v-if="editable && isEditing(d)" class="qc-au-num sm" type="number" min="0" step="0.1" :value="m.fullLine" @input="setNum(m, 'fullLine', Number(($event.target as HTMLInputElement).value), 0, 9999)">
+              <input v-if="isEditing(d)" class="qc-au-num sm" type="number" min="0" :step="m.dtype === '命中问题' ? 1 : 0.1" :title="`单位：${m.dtype === '命中问题' ? '次' : '%'}`" :value="m.fullLine" @input="setNum(m, 'fullLine', Number(($event.target as HTMLInputElement).value), 0, 9999)">
               <template v-else>{{ m.fullLine }}</template>
             </td>
             <td class="qc-au-c qc-au-mono">
-              <input v-if="editable && isEditing(d)" class="qc-au-num sm" type="number" min="0" step="0.1" :value="m.zeroLine" @input="setNum(m, 'zeroLine', Number(($event.target as HTMLInputElement).value), 0, 9999)">
+              <input v-if="isEditing(d)" class="qc-au-num sm" type="number" min="0" :step="m.dtype === '命中问题' ? 1 : 0.1" :title="`单位：${m.dtype === '命中问题' ? '次' : '%'}`" :value="m.zeroLine" @input="setNum(m, 'zeroLine', Number(($event.target as HTMLInputElement).value), 0, 9999)">
               <template v-else>{{ m.zeroLine }}</template>
             </td>
-            <td v-if="editable && isEditing(d)">
+            <td v-if="isEditing(d)">
               <div class="qc-au-ops">
                 <a @click="openEdit(m)">编辑</a>
                 <a class="danger" @click="remove(m)">删除</a>
@@ -327,7 +327,7 @@ defineExpose({ blockPlatChange });
             </td>
           </tr>
           <tr v-if="!rowsOf(d).length">
-            <td :colspan="editable && isEditing(d) ? 7 : 6" class="qc-cfg-empty">{{ allOf(d).length ? '暂无匹配指标' : `暂无「${CFG_DIM_CN[d]}」指标${editable ? '，点「新增指标」添加' : ''}` }}</td>
+            <td :colspan="isEditing(d) ? 7 : 6" class="qc-cfg-empty">{{ allOf(d).length ? '暂无匹配指标' : `暂无「${CFG_DIM_CN[d]}」指标，点「新增指标」添加` }}</td>
           </tr>
         </tbody>
       </table>
@@ -390,32 +390,6 @@ defineExpose({ blockPlatChange });
               </div>
             </div>
           </template>
-
-          <!-- 评分口径：维度内权重 + 满分线 + 零分线 -->
-          <div class="sg-field">
-            <label>维度内权重<span class="qc-au-req">*</span></label>
-            <div class="qc-cfg-numrow">
-              <input class="qc-au-num" type="number" min="0" max="100" :value="form.weight" @input="form.weight = num(Number(($event.target as HTMLInputElement).value), 0, 100)">
-              <span class="qc-au-unit">%</span>
-              <span class="qc-cfg-numhint">同维度合计建议 100%（当前 {{ indSum(form.dim) }}%）</span>
-            </div>
-          </div>
-          <div class="sg-field">
-            <label>满分线<span class="qc-au-req">*</span></label>
-            <div class="qc-cfg-numrow">
-              <input class="qc-au-num" type="number" min="0" :step="form.dtype === '命中问题' ? 1 : 0.1" :value="form.fullLine" @input="form.fullLine = num(Number(($event.target as HTMLInputElement).value), 0, 9999)">
-              <span class="qc-au-unit">{{ form.dtype === '命中问题' ? '次' : '%' }}</span>
-              <span class="qc-cfg-numhint">实际值 ≤ 满分线按 100 分</span>
-            </div>
-          </div>
-          <div class="sg-field">
-            <label>零分线<span class="qc-au-req">*</span></label>
-            <div class="qc-cfg-numrow">
-              <input class="qc-au-num" type="number" min="0" :step="form.dtype === '命中问题' ? 1 : 0.1" :value="form.zeroLine" @input="form.zeroLine = num(Number(($event.target as HTMLInputElement).value), 0, 9999)">
-              <span class="qc-au-unit">{{ form.dtype === '命中问题' ? '次' : '%' }}</span>
-              <span class="qc-cfg-numhint">实际值 ≥ 零分线按 0 分</span>
-            </div>
-          </div>
         </div>
         <div class="drawer-foot">
           <button type="button" class="btn" @click="closeModal">取消</button>
@@ -465,8 +439,6 @@ defineExpose({ blockPlatChange });
 .qc-cfg-scope.cs { color: #ff7d00; background: #fff7e8; }
 .qc-cfg-empty { padding: 28px 0; text-align: center; color: #8b92a1; font-size: 13px; }
 .qc-cfg-calhint { display: block; font-size: 12px; color: #8b92a1; margin-top: 6px; }
-.qc-cfg-numrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.qc-cfg-numhint { font-size: 12px; color: #8b92a1; }
 .qc-cfg-catblks { margin-top: 12px; display: flex; flex-direction: column; gap: 16px; }
 .qc-cfg-catblk { padding-top: 12px; border-top: 1px solid var(--color-border-2, #eef0f4); }
 .qc-cfg-catblk:first-child { padding-top: 0; border-top: 0; }

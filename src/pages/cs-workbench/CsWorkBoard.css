@@ -872,45 +872,103 @@
   line-height: 14px;
 }
 
-/* ID 维度：左 SKU 缩略图列 + 右主内容 */
+/* ID 维度：SKU直显卡片＋主内容纵向叠放（SKU信息→编码chips→基础信息→图片/视频） */
 .cwb-id-cols { display: flex; gap: 12px; min-height: 0; }
-.cwb-sku-col { width: 44px; flex: none; }
-.cwb-sku-col-t { font-size: 12px; font-weight: 600; color: #33405c; margin-bottom: 8px; }
 
-/* SKU 导轨缩略图：小一号（40px），让位右侧信息卡 */
-.cwb-sku-thumb {
-  position: relative;
-  display: block;
-  width: 40px;
-  height: 40px;
-  padding: 2px;
-  margin-bottom: 8px;
-  border: 1px solid #e4e8ef;
-  border-radius: 8px;
-  background: #fff;
-  cursor: pointer;
-  overflow: hidden;
+/* SKU直显卡片：用户订单卡同款卡语言，暖橙色系与蓝色订单卡区分；内容=SKU图/名称，默认4个超出展开 */
+.cwb-sku-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
 }
-.cwb-sku-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; display: block; }
-.cwb-sku-thumb.on { border-color: var(--color-primary, #4f7cff); background: #f4f8ff; }
-/* 当前会话 SKU 角标：缩略图左上小徽标（会话绑定，不随选中态移动） */
-.cwb-sku-sess {
+.cwb-sku-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e9dfcb;
+  border-radius: 10px;
+  background: #fdfcf8;
+  color: #465064;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.cwb-sku-card:hover { border-color: #d9c8a4; background: #faf6ec; }
+.cwb-sku-card:focus-visible { outline: 2px solid #e59f35; outline-offset: 1px; }
+.cwb-sku-card.on { border-color: #e59f35; background: #fdf7ea; box-shadow: inset 0 0 0 1px #e59f35; }
+.cwb-sku-card-img { width: 40px; height: 40px; flex: none; border-radius: 6px; object-fit: cover; background: #f0ebe0; }
+.cwb-sku-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+/* 当前会话 SKU 角标：卡片右上小徽标（会话绑定，不随选中态移动） */
+.cwb-sku-card-sess {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  height: 14px;
-  padding: 0 3px;
+  top: -7px;
+  right: 6px;
+  padding: 0 5px;
   border-radius: 4px;
-  background: var(--color-primary, #4f7cff);
+  background: #e59f35;
   color: #fff;
   font-size: 10px;
   font-style: normal;
   line-height: 14px;
   pointer-events: none;
 }
+/* SKU展开/收起：无边框文字＋箭头居中，暖灰常态、悬浮着暖橙（与卡片同 section 色系） */
+.cwb-sku-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  margin: -2px 0 12px;
+  padding: 5px 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #8a8172;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cwb-sku-more svg { flex: none; transition: transform 0.16s ease; }
+.cwb-sku-more.open svg { transform: rotate(180deg); }
+.cwb-sku-more:hover { background: #faf6ec; color: #b26a08; }
+.cwb-sku-more:focus-visible { outline: 2px solid #e59f35; outline-offset: 1px; }
 
-/* 商品知识：ID 维度纵向叠放（SKU信息→编码chips→基础信息→图片/视频）；左 SKU 导轨＋右主内容 */
 .cwb-id-main { flex: 1; min-width: 0; }
+
+/* ============ 名称溢出气泡：深墨圆角泡＋跟随小箭头，淡入上浮；仅截断时挂载，替代原生 title ============ */
+.cwb-tip {
+  position: fixed;
+  z-index: 3000;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #2b3446;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+  box-shadow: 0 6px 20px rgba(26, 34, 56, 0.28);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+.cwb-tip.below { transform: translate(-50%, 0); }
+.cwb-tip::after {
+  content: '';
+  position: absolute;
+  left: calc(50% + var(--ax, 0px));
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+}
+.cwb-tip:not(.below)::after { top: 100%; border-top-color: #2b3446; }
+.cwb-tip.below::after { bottom: 100%; border-bottom-color: #2b3446; }
+.cwb-tip-enter-active, .cwb-tip-leave-active { transition: opacity 0.16s ease, margin-top 0.16s ease; }
+.cwb-tip-enter-from, .cwb-tip-leave-to { opacity: 0; }
+.cwb-tip:not(.below).cwb-tip-enter-from { margin-top: 4px; }
+.cwb-tip.below.cwb-tip-enter-from { margin-top: -4px; }
 
 /* ============ 店铺·商品分面板：店铺分四维卡 + 放宽售后阶段条 + 商品分卡 + 商品雷点 chips ============ */
 .cwb-opt-sec-t { display: flex; align-items: center; gap: 8px; }

@@ -41,19 +41,14 @@ export interface AuditGate {
 export interface AuditWeights {
   /** 总分三维权重 %（合计 100） */
   dims: Record<AuditDim, number>;
-  /** 出分门槛按维度配置：权重页按维度逐行列出 */
-  gates: Record<AuditDim, AuditGate>;
+  /** 出分门槛全局单份（平台级，全维度共用） */
+  gate: AuditGate;
   indicators: AuditIndicator[];
 }
 
 export const DEFAULT_WEIGHTS: AuditWeights = {
   dims: { 商品: 50, 物流: 20, 发货: 0, 服务: 30 },
-  gates: {
-    商品: { cycleDays: 30, minOrders: 30, minReviews: 30, minChats: 100 },
-    物流: { cycleDays: 30, minOrders: 30, minReviews: 30, minChats: 100 },
-    发货: { cycleDays: 30, minOrders: 30, minReviews: 30, minChats: 100 },
-    服务: { cycleDays: 30, minOrders: 30, minReviews: 30, minChats: 100 },
-  },
+  gate: { cycleDays: 30, minOrders: 30, minReviews: 30, minChats: 100 },
   indicators: [
     /* 2026-11-16 指标树定稿：商品4/物流3/服务2，权重表全维平铺（第一列维度、第二列数据来源）；
        售后率由服务维移入商品维更名「商品售后率」（源=售后数据排除发货后退款），「发货后退款率·服务」整体摘除；
@@ -75,13 +70,16 @@ export const DEFAULT_WEIGHTS: AuditWeights = {
    视频号会话样本门槛下调；快手物流维度加权；拼多多仅退款/售后压力大，服务维度加权。维度内指标权重合计恒 100。 */
 export type AuditPlat = '淘宝' | '抖音' | '视频号' | '快手' | '拼多多';
 export const AUDIT_PLATS: AuditPlat[] = ['淘宝', '抖音', '视频号', '快手', '拼多多'];
+/* 配置维度：商品分／系列编码分两套独立存档；系列维度种子与商品维度同预设 */
+export type AuditScope = 'product' | 'series';
+export const SCOPE_LABEL: Record<AuditScope, string> = { product: '商品分配置', series: '系列编码分配置' };
 
-const preset = (dims: Record<AuditDim, number>, weights: Record<string, number>, gates?: Partial<AuditGate>, extra?: AuditIndicator[]): AuditWeights => {
+const preset = (dims: Record<AuditDim, number>, weights: Record<string, number>, gate?: Partial<AuditGate>, extra?: AuditIndicator[]): AuditWeights => {
   const base = structuredClone(DEFAULT_WEIGHTS);
   base.dims = { ...dims };
   for (const ind of base.indicators) if (weights[ind.key] != null) ind.weight = weights[ind.key];
   if (extra) base.indicators.push(...structuredClone(extra));
-  if (gates) for (const d of ['商品', '物流', '发货', '服务'] as AuditDim[]) base.gates[d] = { ...base.gates[d], ...gates };
+  if (gate) base.gate = { ...base.gate, ...gate };
   return base;
 };
 
@@ -144,6 +142,44 @@ export const DIM_COLOR: Record<AuditDim, string> = { 商品: '#00b42a', 物流: 
 /* 指标全集（含拼多多发货服务分四项）：旧存档若含已摘除指标（如「咨询订单售后转化·质量」）即口径过期，整份回退预设，避免维度内合计出现缺口 */
 const KNOWN_IND_KEYS = new Set(Object.values(PLATFORM_PRESETS).flatMap((pw) => pw.indicators.map((i) => i.key)));
 export const hasRetiredInd = (w: Pick<AuditWeights, 'indicators'>): boolean => w.indicators.some((i) => !KNOWN_IND_KEYS.has(i.key));
+
+/* ---------- 出分门槛按平台读写（权重页门槛卡与指标配置页全局门槛带共用同一存档） ----------
+   门槛全局单份（平台级、全维度共用），存档键 funion:auditWeights:<plat> 的 .gate；
+   旧档迁移：.gate 缺省时取旧按维 .gates 的首维（商品）归一，再缺省回退旧全局字段，均无则平台预设 */
+export const auditWeightsKeyOf = (p: AuditPlat, scope: AuditScope = 'product'): string =>
+  scope === 'series' ? `funion:auditWeights:series:${p}` : p === '淘宝' ? 'funion:auditWeights' : `funion:auditWeights:${p}`;
+const GATE_DIMS: AuditDim[] = ['商品', '物流', '发货', '服务'];
+interface StoredGateShape { gate?: Partial<AuditGate>; gates?: Partial<Record<AuditDim, Partial<AuditGate>>>; cycleDays?: number; minOrders?: number; minReviews?: number; minChats?: number; indicators?: unknown; }
+export const loadAuditGate = (p: AuditPlat, scope: AuditScope = 'product'): AuditGate => {
+  const base = structuredClone(PLATFORM_PRESETS[p].gate);
+  let parsed: StoredGateShape | null = null;
+  try {
+    const raw = localStorage.getItem(auditWeightsKeyOf(p, scope));
+    if (raw) parsed = JSON.parse(raw) as StoredGateShape;
+  } catch { /* 损坏回退预设 */ }
+  if (!parsed) return base;
+  const legacy: AuditGate = {
+    cycleDays: parsed.cycleDays ?? base.cycleDays,
+    minOrders: parsed.minOrders ?? base.minOrders,
+    minReviews: parsed.minReviews ?? base.minReviews,
+    minChats: parsed.minChats ?? base.minChats,
+  };
+  if (parsed.gate) return { ...legacy, ...parsed.gate };
+  const oldDim = GATE_DIMS.map((d) => parsed.gates?.[d]).find((g) => g);
+  return oldDim ? { ...legacy, ...oldDim } : legacy;
+};
+/* 全局门槛落盘：保留存档其余字段（dims/indicators），清除旧按维 gates；无有效存档以平台预设打底，避免权重页读取缺 indicators 报错 */
+export const saveAuditGate = (p: AuditPlat, gate: AuditGate, scope: AuditScope = 'product'): void => {
+  let obj: AuditWeights;
+  try {
+    const raw = localStorage.getItem(auditWeightsKeyOf(p, scope));
+    const parsed = raw ? (JSON.parse(raw) as AuditWeights) : null;
+    obj = parsed && Array.isArray(parsed.indicators) ? parsed : structuredClone(PLATFORM_PRESETS[p]);
+  } catch { obj = structuredClone(PLATFORM_PRESETS[p]); }
+  obj.gate = { ...gate };
+  delete (obj as AuditWeights & StoredGateShape).gates;
+  localStorage.setItem(auditWeightsKeyOf(p, scope), JSON.stringify(obj));
+};
 
 /* ---------- 对标平台指标提示（分平台文案） ----------
    同一内部指标在不同平台对标的官方考核项名称/口径不一致，故按平台各存一份提示文案。

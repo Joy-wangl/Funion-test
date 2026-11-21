@@ -5,17 +5,15 @@ import TopTabs from './components/TopTabs.vue';
 import ReceptionCenter from './pages/reception/ReceptionCenter.vue';
 import BeePlugin from './pages/bee-plugin/BeePlugin.vue';
 import FunionS from './pages/funion-s/FunionS.vue';
-import TokenManage from './pages/token-manage/TokenManage.vue';
 import ShunMai from './pages/shunmai/ShunMai.vue';
 import KnowledgeBase from './pages/knowledge/KnowledgeBase.vue';
 import QualityCenter from './pages/quality/QualityCenter.vue';
-import QcAuditCalc from './pages/quality/QcAuditCalc.vue';
 import AppCenter from './pages/app-center/AppCenter.vue';
 import OpsCenter from './pages/ops-center/OpsCenter.vue';
 import CsWorkbench from './pages/cs-workbench/CsWorkbench.vue';
-import MainImgPlugin from './pages/main-img-plugin/MainImgPlugin.vue';
 import PublishProgress from './pages/ops-center/PublishProgress.vue';
 import GlobalMsgBell from './components/GlobalMsgBell.vue';
+import MaterialCenter from './pages/material-center/MaterialCenter.vue';
 import ToastWrap from './components/ToastWrap.vue';
 import './App.css';
 
@@ -98,10 +96,6 @@ defineExpose({ toggleSidebar });
           <ReceptionCenter :sidebar-collapsed="sidebarCollapsed" />
         </main>
       </template>
-      <!-- 主图外露标签：插件入口页（本体为悬浮球＋编辑弹窗，仅本 tab 展示） -->
-      <template v-else-if="activeTabKey === 'main-img-plugin'">
-        <main class="app-content" />
-      </template>
       <template v-else-if="activeTabKey === 'qc-center'">
         <main class="app-content qc-standalone">
           <QualityCenter key="qc-center" :sidebar-collapsed="sidebarCollapsed" />
@@ -139,11 +133,6 @@ defineExpose({ toggleSidebar });
           <FunionS ref="fsRef" />
         </main>
       </template>
-      <template v-else-if="activeTabKey === 'token-manage'">
-        <main class="app-content">
-          <TokenManage />
-        </main>
-      </template>
       <template v-else-if="activeTabKey === 'shunmai'">
         <main class="app-content">
           <ShunMai />
@@ -154,21 +143,21 @@ defineExpose({ toggleSidebar });
           <KnowledgeBase />
         </main>
       </template>
-      <!-- 计算说明：顶部独立应用（品控壳样式作用域，实际值可手动输入即时重算） -->
-      <template v-else-if="activeTabKey === 'audit-calc'">
-        <main class="app-content qc-standalone">
-          <div class="pm-page qc-page qc-center-page qc-mode-page">
-            <div class="qc-main">
-              <QcAuditCalc />
-            </div>
-          </div>
+      <!-- 蜜蜂智投：单文件原型 iframe 嵌入（功能 1:1，视觉按本站设计规范换肤） -->
+      <template v-else-if="activeTabKey === 'beezhitou'">
+        <main class="app-content bee-embed">
+          <iframe class="bee-frame" src="/蜜蜂智投-原型.html" title="蜜蜂智投" />
+        </main>
+      </template>
+      <!-- 素材中心：顶栏注册应用（本体 VideoStudio，独立壳给足 flex 高度） -->
+      <template v-else-if="activeTabKey === 'material-center'">
+        <main class="app-content ac-standalone">
+          <MaterialCenter />
         </main>
       </template>
     </div>
     <!-- 发布进度面板/悬浮球：全局单例（store 驱动），跨顶部 tab 持久可见 -->
     <PublishProgress />
-    <!-- 主图外露标签插件：悬浮球＋编辑弹窗（组件全局挂载保状态，悬浮球仅本 tab 渲染） -->
-    <MainImgPlugin :active-tab="activeTabKey" />
     <!-- 全局标准提示（横幅式 banner）统一挂载点 -->
     <ToastWrap />
     <!-- 离开蜜蜂插件（脏态）二次确认 -->

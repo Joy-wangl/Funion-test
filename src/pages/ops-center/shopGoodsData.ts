@@ -56,22 +56,6 @@ export function sgPrev7Avg(p: Pick<SgProduct, 'id' | 'sold30'>): number {
   return vals.reduce((a, b) => a + b, 0) / 7;
 }
 
-/** 销售情况复合列（订单量/售后单/售后率 + 评价数/差评数/好评率）：由销量与评价数确定性派生，无销量且无评价时返回 null 展示空态 */
-export function sgSaleInfo(p: Pick<SgProduct, 'id' | 'sales' | 'reviews'>) {
-  const sales = parseInt(String(p.sales).replace(/,/g, ''), 10) || 0;
-  const reviews = parseInt(String(p.reviews).replace(/,/g, ''), 10) || 0;
-  if (!sales && !reviews) return null;
-  let h = 7;
-  for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) % 997;
-  const orders = Math.max(1, Math.round(sales * (0.82 + (h % 7) * 0.02)));
-  const afterRate = +(1.2 + (h % 5) * 0.7).toFixed(1);
-  const after = Math.round((orders * afterRate) / 100);
-  const badRate = +(1.5 + (h % 4) * 0.8).toFixed(1);
-  const bad = Math.round((reviews * badRate) / 100);
-  const goodRate = reviews ? Math.max(0, +(100 - badRate - (2 + (h % 3))).toFixed(1)) : 0;
-  return { orders, after, afterRate, reviews, bad, goodRate };
-}
-
 export interface SgProduct {
   id: string;
   title: string;
@@ -458,11 +442,132 @@ const sgProductBase: Record<'视频号' | '淘宝', Omit<SgProduct, 'seriesCode'
   ],
 };
 
+/* ---------- 可发布店铺的商品种子：素材发布店铺（淘宝/天猫/视频号）在本模块同源有商品 ----------
+   商品ID与店铺1V1：历史发布批次挂的商品ID（6720…）在对应店铺下可查；系列编码与系列编码知识库同源（XL-A100 等）；
+   素材发布创建抽屉「选择店铺商品」按 店铺＋平台 过滤本目录，操作列「发布商品素材」复用同一创建表单 */
+const sgPubGoods: SgProduct[] = [
+  {
+    id: '6720880109', title: '韩系缎面抓夹 醋酸板材高级感发夹', img: '/products/hairpin.png', linkId: '6720880109', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '1,286', reviews: '342', sold30: '156', exposure: '6,842',
+    publisher: '自己', store: '云朵礼遇', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736921', operator: '张三', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-09-02 10:00:00', shelfTime: '2026-09-02 10:00:00',
+  },
+  {
+    id: '6720720107', title: '玻尿酸保湿精华 30ml 补水修护', img: '/products/serum.png', linkId: '6720720107', seriesCode: 'XL-B200',
+    status: 'selling', strategy: '默认发布策略', sales: '968', reviews: '210', sold30: '118', exposure: '4,986',
+    publisher: '自己', store: '云朵礼遇', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736922', operator: '张三', category: ['美妆个护', '面部护理', '精华液'], publishTime: '2026-09-05 09:30:00', shelfTime: '2026-09-05 09:30:00',
+  },
+  {
+    id: '6720880110', title: '韩系缎面抓夹 礼盒三只装', img: '/products/hairpin.png', linkId: '6720880110', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '642', reviews: '96', sold30: '72', exposure: '3,120',
+    publisher: '自己', store: '云朵礼遇', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736923', operator: '李四', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-09-18 14:00:00', shelfTime: '2026-09-18 14:00:00',
+  },
+  {
+    id: '6720510107', title: '德系指甲修剪套装 6件套礼盒', img: '/products/main.png', linkId: '6720510107', seriesCode: 'XL-C300',
+    status: 'selling', strategy: '默认发布策略', sales: '806', reviews: '148', sold30: '102', exposure: '3,860',
+    publisher: '自己', store: '优家日用百货店', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736924', operator: '张三', category: ['个护', '修剪工具', '指甲剪套装'], publishTime: '2026-08-21 11:00:00', shelfTime: '2026-08-21 11:00:00',
+  },
+  {
+    id: '6720510110', title: '指甲修剪套装 便携旅行装', img: '/products/main.png', linkId: '6720510110', seriesCode: 'XL-C300',
+    status: 'auditing', strategy: '未关联', sales: '-', reviews: '-', sold30: '0', exposure: '0',
+    publisher: '自己', store: '优家日用百货店', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736925', operator: '李四', category: ['个护', '修剪工具', '指甲剪套装'], publishTime: '2026-11-12 09:30:00', submitTime: '2026-11-12 09:30:00',
+  },
+  {
+    id: '6720510209', title: '德系指甲修剪套装 旗舰礼盒', img: '/products/main.png', linkId: '6720510209', seriesCode: 'XL-C300',
+    status: 'selling', strategy: '默认发布策略', sales: '1,098', reviews: '187', sold30: '132', exposure: '5,410',
+    publisher: '自己', store: '全球好物严选PU', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736926', operator: '张三', category: ['个护', '修剪工具', '指甲剪套装'], publishTime: '2026-08-15 10:20:00', shelfTime: '2026-08-15 10:20:00',
+  },
+  {
+    id: '6720510210', title: '指甲剪 6件套 家用升级款', img: '/products/main.png', linkId: '6720510210', seriesCode: 'XL-C300',
+    status: 'selling', strategy: '默认发布策略', sales: '546', reviews: '72', sold30: '58', exposure: '2,180',
+    publisher: '自己', store: '全球好物严选PU', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736927', operator: '李四', category: ['个护', '修剪工具', '指甲剪套装'], publishTime: '2026-09-26 15:40:00', shelfTime: '2026-09-26 15:40:00',
+  },
+  {
+    id: '6720330101', title: '便携榨汁杯 无线充电款', img: '/materials/ec-12.webp', linkId: '6720330101', seriesCode: 'XL-D400',
+    status: 'selling', strategy: '默认发布策略', sales: '438', reviews: '58', sold30: '46', exposure: '1,820',
+    publisher: '自己', store: '一点就到百货', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736928', operator: '张三', category: ['小家电', '厨房电器', '榨汁杯'], publishTime: '2026-10-08 09:00:00', shelfTime: '2026-10-08 09:00:00',
+  },
+  {
+    id: '6720330102', title: '便携榨汁杯 替换杯身', img: '/materials/ec-13.webp', linkId: '6720330102', seriesCode: 'XL-D400',
+    status: 'draft', strategy: '未关联', sales: '-', reviews: '-', sold30: '0', exposure: '0',
+    publisher: '自己', store: '一点就到百货', storePlatform: '淘宝', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736929', operator: '李四', category: ['小家电', '厨房电器', '榨汁杯'], publishTime: '-', createTime: '2026-11-10 15:20:00',
+  },
+  {
+    id: '6720880205', title: '韩系缎面抓夹 旗舰主推款', img: '/products/hairpin.png', linkId: '6720880205', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '2,050', reviews: '518', sold30: '210', exposure: '8,431',
+    publisher: '自己', store: 'Funion旗舰店', storePlatform: '天猫', source: '内部商机', publishMode: '蜂联',
+    version: '7887998736930', operator: '张三', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-07-12 10:00:00', shelfTime: '2026-07-12 10:00:00',
+  },
+  {
+    id: '6720880206', title: '缎面抓夹 奥莱特惠款', img: '/products/hairpin.png', linkId: '6720880206', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '高利润策略', sales: '728', reviews: '96', sold30: '86', exposure: '3,240',
+    publisher: '自己', store: 'Funion旗舰店', storePlatform: '天猫', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736931', operator: '李四', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-08-30 13:30:00', shelfTime: '2026-08-30 13:30:00',
+  },
+  {
+    id: '6720880301', title: '韩系缎面抓夹 专营店款', img: '/products/hairpin.png', linkId: '6720880301', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '354', reviews: '46', sold30: '38', exposure: '1,520',
+    publisher: '自己', store: 'Funion专营店', storePlatform: '天猫', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736932', operator: '张三', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-09-12 10:40:00', shelfTime: '2026-09-12 10:40:00',
+  },
+  {
+    id: '6720880302', title: '玻尿酸保湿精华 50ml 大促装', img: '/products/serum.png', linkId: '6720880302', seriesCode: 'XL-B200',
+    status: 'auditing', strategy: '未关联', sales: '-', reviews: '-', sold30: '0', exposure: '0',
+    publisher: '自己', store: 'Funion专营店', storePlatform: '天猫', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736933', operator: '李四', category: ['美妆个护', '面部护理', '精华液'], publishTime: '2026-11-15 14:20:00', submitTime: '2026-11-15 14:20:00',
+  },
+  {
+    id: '6720910101', title: '缎面抓夹 视频号专供款', img: '/products/hairpin.png', linkId: '6720910101', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '312', reviews: '42', sold30: '34', exposure: '1,380',
+    publisher: '自己', store: '首礼茹额小店', storePlatform: '视频号', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736934', operator: '张三', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-09-08 10:10:00', shelfTime: '2026-09-08 10:10:00',
+  },
+  {
+    id: '6720910102', title: '玻尿酸精华 30ml 视频号装', img: '/products/serum.png', linkId: '6720910102', seriesCode: 'XL-B200',
+    status: 'selling', strategy: '默认发布策略', sales: '276', reviews: '38', sold30: '28', exposure: '1,240',
+    publisher: '自己', store: '首礼茹额小店', storePlatform: '视频号', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736935', operator: '李四', category: ['美妆个护', '面部护理', '精华液'], publishTime: '2026-09-20 11:30:00', shelfTime: '2026-09-20 11:30:00',
+  },
+  {
+    id: '6720910104', title: '缎面抓夹 臻选礼盒', img: '/products/hairpin.png', linkId: '6720910104', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '842', reviews: '132', sold30: '96', exposure: '4,220',
+    publisher: '自己', store: '臻子精品', storePlatform: '视频号', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736936', operator: '张三', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-08-26 09:50:00', shelfTime: '2026-08-26 09:50:00',
+  },
+  {
+    id: '6720910105', title: '指甲修剪套装 视频号礼盒', img: '/products/main.png', linkId: '6720910105', seriesCode: 'XL-C300',
+    status: 'selling', strategy: '默认发布策略', sales: '208', reviews: '28', sold30: '22', exposure: '940',
+    publisher: '自己', store: '臻子精品', storePlatform: '视频号', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736937', operator: '李四', category: ['个护', '修剪工具', '指甲剪套装'], publishTime: '2026-10-15 14:50:00', shelfTime: '2026-10-15 14:50:00',
+  },
+  {
+    id: '6720910201', title: '便携榨汁杯 云享款', img: '/materials/ec-12.webp', linkId: '6720910201', seriesCode: 'XL-D400',
+    status: 'selling', strategy: '默认发布策略', sales: '176', reviews: '22', sold30: '18', exposure: '820',
+    publisher: '自己', store: '云享生活小店', storePlatform: '视频号', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736938', operator: '张三', category: ['小家电', '厨房电器', '榨汁杯'], publishTime: '2026-10-22 10:30:00', shelfTime: '2026-10-22 10:30:00',
+  },
+  {
+    id: '6720910202', title: '韩系缎面抓夹 云享专供', img: '/products/hairpin.png', linkId: '6720910202', seriesCode: 'XL-A100',
+    status: 'selling', strategy: '默认发布策略', sales: '148', reviews: '18', sold30: '16', exposure: '720',
+    publisher: '自己', store: '云享生活小店', storePlatform: '视频号', source: '链接商品库', publishMode: '店铺发布',
+    version: '7887998736939', operator: '李四', category: ['饰品', '发饰', '抓夹'], publishTime: '2026-11-02 16:10:00', shelfTime: '2026-11-02 16:10:00',
+  },
+];
+
 export type SgTab = '视频号' | '淘宝' | '京喜' | '得物' | '京麦';
-/* 京喜 内容与视频号保持一致；得物与视频号一致但不含审核相关商品；京麦为京东 POP 平台独立数据 */
+/* 京喜 内容与视频号保持一致；得物与视频号一致但不含审核相关商品；京麦为京东 POP 平台独立数据；
+   发布店铺商品按平台落入对应页签（淘系含天猫），京喜/得物镜像口径不变 */
 export const sgProducts: Record<SgTab, SgProduct[]> = {
-  视频号: addSeriesCode(sgProductBase.视频号),
-  淘宝: addSeriesCode(sgProductBase.淘宝),
+  视频号: [...addSeriesCode(sgProductBase.视频号), ...sgPubGoods.filter((p) => p.storePlatform === '视频号')],
+  淘宝: [...addSeriesCode(sgProductBase.淘宝), ...sgPubGoods.filter((p) => p.storePlatform === '淘宝' || p.storePlatform === '天猫')],
   京喜: addSeriesCode(sgProductBase.视频号),
   得物: addSeriesCode(sgProductBase.视频号.filter((r) => r.status !== 'auditing' && r.status !== 'auditFail')),
   京麦: addSeriesCode([

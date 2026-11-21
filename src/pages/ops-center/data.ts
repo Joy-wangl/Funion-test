@@ -959,6 +959,7 @@ export const TYPE_COLOR: Record<string, string> = {
   自动搬家: '#14b8a6',
   自动下架: '#64748b',
   自动发布: '#eb2f96',
+  素材发布: '#8b5cf6',
 };
 export const typeColor = (t: string) => TYPE_COLOR[t] || '#4f7cff';
 
@@ -1048,6 +1049,8 @@ export interface ParentTask {
   pubFor?: string;
   /** 自动化任务ID（自动搬家/自动下架/自动发布）：溯源自动化中心-视频号自动化任务（如 at-01） */
   mvId?: string;
+  /** 素材发布批次ID（系列编码知识库-素材发布）：与素材上传历史同源联动 */
+  pubId?: string;
 }
 
 const SUB_NAME = 'Nike Sock durk 男子运动鞋采用优质舒适休闲设计';

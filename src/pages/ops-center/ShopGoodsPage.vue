@@ -8,7 +8,8 @@ import MoreActions from '../../components/MoreActions.vue';
 import Modal from '../../components/Modal.vue';
 import { pushToast } from '../../components/toast';
 import { PLATFORM_LOGO } from './data';
-import { sgProducts, SG_CHIPS, JM_CHIPS, SG_STATUS_META, sgRowActions, SG_OFF_FAIL_TYPES, SG_OFF_GROUP, SG_OFF_GROUPS, sgWarnType, sgSales7, sgPrev7Avg, sgSaleInfo, getSgDetail, sgHasPriceRecord } from './shopGoodsData';
+import { sgProducts, SG_CHIPS, JM_CHIPS, SG_STATUS_META, sgRowActions, SG_OFF_FAIL_TYPES, SG_OFF_GROUP, SG_OFF_GROUPS, sgWarnType, sgSales7, sgPrev7Avg, getSgDetail, sgHasPriceRecord } from './shopGoodsData';
+import { PUB_PLATFORMS, requestPubCreateForGoods, type PubPlatform } from '../code-kb/materialPubData';
 import type { SgProduct, SgTab } from './shopGoodsData';
 import QuickSkuModal, { mkVal } from './QuickSkuModal.vue';
 import type { QuickDraftRow, QuickSpec } from './QuickSkuModal.vue';
@@ -46,6 +47,10 @@ const confirmDel = () => {
 type SgOp = { label: string; danger?: boolean; run: () => void };
 const sgOps = (p: SgProduct): SgOp[] => {
   const ops: SgOp[] = rowActions(p).map((a) => ({ label: a, run: () => { if (a === '商品详情') detail.value = p; } }));
+  /* 发布商品素材：仅发布平台（淘宝/天猫/视频号）店铺行展示；复用素材发布创建抽屉，平台/店铺锁定、商品只读，仅补选素材 */
+  if ((PUB_PLATFORMS as string[]).includes(p.storePlatform)) {
+    ops.splice(1, 0, { label: '发布商品素材', run: () => requestPubCreateForGoods(p.storePlatform as PubPlatform, p.store, { id: p.id, title: p.title }) });
+  }
   /* 调价记录：仅使用过调价/涨价功能（有记录）的商品展示，点击弹层看上架利润率与每次改价明细 */
   if (sgHasPriceRecord(p)) ops.push({ label: '调价记录', run: () => { priceRecTarget.value = p; } });
   if (sgWarnType(p)) ops.push({ label: '关联商品', run: () => { relTarget.value = p; } });
@@ -440,7 +445,6 @@ const cfMain = useColField('shopGoods', {
     { key: 'status', label: '商品状态', width: 260 },
     { key: 'strategy', label: '商品策略', width: 260 },
     { key: 'trend', label: '销量趋势', width: 260 },
-    { key: 'sale', label: '销售情况', width: 260 },
     { key: 'pub', label: '发布信息', width: 260 },
   ],
   fixedRight: [{ key: 'actions', label: '操作', width: 260 }],
@@ -645,7 +649,6 @@ const onTab = (t: SgTab) => {
               <template v-for="c in mainMid" :key="c.key">
                 <SortTh v-if="c.key === 'pub'" :class="cfMain.stickCls(c.key)" :style="cfMain.stickStyle(c.key)" label="发布信息" width="260px" :state="sortIco('pub')" @sort="toggleSort('pub')" />
                 <th v-else-if="c.key === 'trend'" :class="cfMain.stickCls(c.key)" :style="{ width: '260px', ...cfMain.stickStyle(c.key) }">销量趋势 <i class="sg-sales-hd-i" title="今日销量与前七日平均销量对比；曲线为近7日销量走势">ⓘ</i></th>
-                <th v-else-if="c.key === 'sale'" :class="cfMain.stickCls(c.key)" :style="{ width: '260px', ...cfMain.stickStyle(c.key) }">销售情况 <i class="sg-sales-hd-i" title="订单/售后/评价为商品累计口径">ⓘ</i></th>
                 <th v-else :class="cfMain.stickCls(c.key)" :style="{ width: `${c.width}px`, ...cfMain.stickStyle(c.key) }">{{ c.label }}</th>
               </template>
               <th :class="cfMain.stickCls('actions')" :style="{ width: '260px', ...cfMain.stickStyle('actions') }">操作</th>
@@ -741,21 +744,6 @@ const onTab = (t: SgTab) => {
                     </div>
                     <div class="sg-sales-foot">前7日均 {{ s7Moment(p).avg }} · 近20日销量 {{ zero(p.sold30) }} · 总销量 {{ zero(p.sales) }}</div>
                   </div>
-                </td>
-                <td v-else-if="c.key === 'sale'" :class="cfMain.stickCls(c.key)" :style="cfMain.stickStyle(c.key)">
-                  <div v-if="sgSaleInfo(p)" class="sg-sale">
-                    <div class="sg-sale-row">
-                      <span class="sg-sale-item"><i>订单量</i><b>{{ sgSaleInfo(p)!.orders }}</b></span>
-                      <span class="sg-sale-item"><i>售后单</i><b>{{ sgSaleInfo(p)!.after }}</b></span>
-                      <span class="sg-sale-item"><i>售后率</i><b :class="sgSaleInfo(p)!.afterRate >= 3 ? 'rate-bad' : 'rate-good'">{{ sgSaleInfo(p)!.afterRate }}%</b></span>
-                    </div>
-                    <div class="sg-sale-row">
-                      <span class="sg-sale-item"><i>评价数</i><b>{{ sgSaleInfo(p)!.reviews }}</b></span>
-                      <span class="sg-sale-item"><i>差评数</i><b>{{ sgSaleInfo(p)!.bad }}</b></span>
-                      <span class="sg-sale-item"><i>好评率</i><b :class="sgSaleInfo(p)!.goodRate >= 95 ? 'rate-good' : 'rate-warn'">{{ sgSaleInfo(p)!.goodRate }}%</b></span>
-                    </div>
-                  </div>
-                  <span v-else class="sg-sale-empty">-</span>
                 </td>
                 <td v-else-if="c.key === 'pub'" :class="cfMain.stickCls(c.key)" :style="cfMain.stickStyle(c.key)">
                   <div class="sg-kv"><span class="sg-kv-l">发布人：</span><b>{{ p.publisher }}</b></div>

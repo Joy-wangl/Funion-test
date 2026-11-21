@@ -68,7 +68,7 @@ const withMediaMatch = (list: Omit<KbMedia, 'desc'>[]): KbV2Media[] => list.map(
 }));
 /* SKU 规格种子：按系列的销售规格（尺码/包装）生成 ID 下 SKU；pick = 该 SKU 可供编码在 ID 内编码中的下标（缺省全量）；mul = 售价相对 ID 售价的系数（包装规格加价） */
 const SKU_SPEC_SEED: Record<string, { spec: string; pick?: number[]; mul?: number }[]> = {
-  K001: [{ spec: '32码' }, { spec: '33码', pick: [0], mul: 1.1 }],
+  K001: [{ spec: '32码' }, { spec: '33码', pick: [0], mul: 1.1 }, { spec: '34码' }, { spec: '35码', pick: [0], mul: 1.1 }, { spec: '36码' }, { spec: '37码', pick: [0], mul: 1.1 }],
   K002: [{ spec: '30码' }, { spec: '31码', pick: [0], mul: 1.1 }],
   K003: [{ spec: '39码' }, { spec: '40码', pick: [0], mul: 1.1 }],
   K004: [{ spec: '单支装' }, { spec: '两支礼盒装', pick: [0], mul: 1.9 }],

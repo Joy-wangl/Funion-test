@@ -1,0 +1,21 @@
+const { chromium } = require('D:/PM.funion/.playwright/package/index.js');
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 } });
+  await page.goto('http://127.0.0.1:5173/#qc-online', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => [...document.querySelectorAll('.qc-nav-text')].find((e) => e.textContent.trim() === '指标配置').click());
+  await page.waitForSelector('.qc-cfg-tbl');
+  await page.locator('.qc-cfg-gatebtn').click();
+  await page.locator('.qc-cfg-gateops button', { hasText: '编辑' }).click();
+  await page.locator('.qc-cfg-gateband .qc-au-pill', { hasText: '90天' }).click();
+  const probe = () => page.evaluate(() => [...document.querySelectorAll('.qc-cfg-gateband .qc-au-pill')].map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : '')));
+  console.log('right-after-click', await probe());
+  await page.locator('.qc-cfg-gateband .qc-au-num').first().fill('50');
+  console.log('after-fill', await probe());
+  await page.waitForTimeout(200);
+  console.log('after-200ms', await probe());
+  await page.screenshot({ path: 'D:/PM.funion/screenshots/global-gate-mcfg-edit.png' });
+  console.log('after-shot', await probe());
+  await browser.close();
+})().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

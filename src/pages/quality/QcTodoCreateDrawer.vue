@@ -11,7 +11,7 @@ import { pushToast } from '../../components/toast';
 import { avaColor, INITIAL_MEMBERS, type Member } from '../permission/data';
 import { qcShopGoods, qcShops, seriesGoodsOf, onlineSeries, SHOP_LOGO, type ShopGood, type ShopPlat, type OnlineShop } from './qcOnlineData';
 import type { QcCenterSeries } from './qcCenterData';
-import { OPT_PLANS, TODO_PRIORITIES, todoFileMetaOf, todoSizeTxt, type TodoFile, type TodoOptEnd, type TodoPriority, type TodoShop } from './qcTodoData';
+import { IMMEDIATE_PLANS, OPT_PLANS, TODO_PRIORITIES, todoFileMetaOf, todoSizeTxt, type TodoFile, type TodoOptEnd, type TodoPriority, type TodoShop } from './qcTodoData';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import QcAssignModal from './QcAssignModal.vue';
 
@@ -23,7 +23,8 @@ export interface TodoCreatePayload {
   files: TodoFile[];
   goods: ShopGood[];
   senders: Member[];
-  deadline: string;
+  /** 最迟处理时间；放宽售后按结束方式管控、无需时限，缺省 */
+  deadline?: string;
   /** 待办类型（商品优化等）；缺省为普通类型 */
   type?: string;
   /** 优化方案（优化类型下级）；放宽售后走接待段自动请求，无需处理人 */
@@ -77,6 +78,8 @@ const isShopOpt = computed(() => optKind.value === '店铺优化');
 const optPlan = ref(presetKindOf(props.presetType) === '店铺优化' ? '放宽售后' : '');
 const planOpts = computed(() => (optKind.value ? OPT_PLANS[optKind.value] ?? [] : []));
 const isLoose = computed(() => optPlan.value === '放宽售后');
+/* 即时生效方案（编码禁用/商品下架）：不配置优化任务周期，直接展示最迟处理时间 */
+const isImmediate = computed(() => IMMEDIATE_PLANS.includes(optPlan.value));
 watch(optKind, (k) => {
   const opts = k ? OPT_PLANS[k] ?? [] : [];
   if (!opts.includes(optPlan.value)) optPlan.value = opts.length === 1 ? opts[0] : '';
@@ -108,8 +111,10 @@ const looseOk = computed(() => {
   if (endMode.value === '达到指标后结束') return endScore.value !== null && endScore.value > 0;
   return daysMode.value === '自定义天数' ? endDays.value > 0 : !!endFrom.value && !!endTo.value && endFrom.value <= endTo.value;
 });
-/* 非放宽方案须配置优化任务周期（起止齐备且不倒挂）＋选定优化目标；放宽售后以结束方式替代周期 */
-const cycleNeeded = computed(() => !!optKind.value && !isLoose.value);
+/* 整改类方案须配置优化任务周期（起止齐备且不倒挂）＋选定优化目标；放宽售后以结束方式替代周期；禁用/下架即时生效无周期 */
+const cycleNeeded = computed(() => !!optKind.value && !isLoose.value && !isImmediate.value);
+/* 放宽售后以结束方式管控、无需处理时限：不展示最迟处理时间；其余方案必填 */
+const deadlineNeeded = computed(() => !isLoose.value);
 const cycFrom = ref('');
 const cycTo = ref('');
 const cycOk = computed(() => !!cycFrom.value && !!cycTo.value && cycFrom.value <= cycTo.value);
@@ -185,7 +190,7 @@ const targetOk = computed(() => {
 });
 
 /* 放宽售后由接待段自动承接：无需处理人；其余口径不变 */
-const canSubmit = computed(() => !!title.value.trim() && !!body.value.trim() && (isLoose.value || senders.value.length > 0) && !!deadline.value && (!cycleNeeded.value || cycOk.value) && (!optKind.value || !!optPlan.value) && looseOk.value && targetOk.value);
+const canSubmit = computed(() => !!title.value.trim() && !!body.value.trim() && (isLoose.value || senders.value.length > 0) && (!deadlineNeeded.value || !!deadline.value) && (!cycleNeeded.value || cycOk.value) && (!optKind.value || !!optPlan.value) && looseOk.value && targetOk.value);
 
 /* ---------- 上传：真实文件选择，按 mime 归类 图/视/文 ---------- */
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -339,7 +344,7 @@ const submit = () => {
     files: files.value,
     goods: resolvedGoods,
     senders: senders.value,
-    deadline: deadline.value,
+    deadline: deadlineNeeded.value ? deadline.value : undefined,
     type: outType.value || undefined,
     optPlan: optPlan.value || undefined,
     optEnd: optEndOut.value,
@@ -526,7 +531,8 @@ const submit = () => {
           </button>
         </div>
       </div>
-      <div class="sg-field">
+      <!-- 放宽售后以结束方式管控、无需处理时限：不展示最迟处理时间 -->
+      <div v-if="deadlineNeeded" class="sg-field">
         <label>最迟处理时间<span class="qc-tc-req">*</span></label>
         <div ref="dlBox" class="qc-tc-dlbox">
           <div class="qc-tc-pickbox" @click="dlOpen = !dlOpen">

@@ -20,11 +20,12 @@ const PUB_TYPES = ['商品发布', '自动发布', '自动搬家'];
 const OFF_TYPES = ['自动下架', '批量下架'];
 /** 调价类任务三节点（商品信息校验→利润测算→商品信息发布） */
 const PRICE_TYPES = ['批量调价', '批量涨价'];
-/** 节点标签集：下架类两节点；调价类三节点；发布/铺货/搬家类四节点（含校验管控商品）；其余三节点兜底 */
+/** 节点标签集：下架类两节点；调价类三节点；发布/铺货/搬家类四节点（含校验管控商品）；素材发布两节点（合规校验→发布店铺）；其余三节点兜底 */
 export const stepLabelsOf = (type: string): string[] => {
   if (OFF_TYPES.includes(type)) return ['获取商品信息', '商品下架'];
   if (PRICE_TYPES.includes(type)) return ['商品信息校验', '利润测算', '商品信息发布'];
   if (PUB_TYPES.includes(type)) return ['获取链接信息', '校验管控商品', '定价策略计算', '商品发布店铺'];
+  if (type === '素材发布') return ['素材合规校验', '素材发布店铺'];
   return ['获取链接信息', '定价策略计算', '商品发布店铺'];
 };
 export const isPub = (type: string) => PUB_TYPES.includes(type);

@@ -1,7 +1,7 @@
 /* ---------- 配置中心 · 指标配置：指标按「数据类型」配置——差评/售后为真实数据固定指标（无需大类小类），
    命中问题类＝跨大类合并的问题小类清单＋命中来源（AI分析/客服打标）；指标带自定义名称用于区分 ---------- */
 import { onlineHitCats, type OnlineHitCat } from './qcOnlineData';
-import { PLATFORM_PRESETS, type AuditPlat } from './qcAuditData';
+import { PLATFORM_PRESETS, type AuditPlat, type AuditScope } from './qcAuditData';
 
 export type CfgDim = '商品' | '物流' | '服务';
 export const CFG_DIMS: CfgDim[] = ['商品', '物流', '服务'];
@@ -11,7 +11,7 @@ export const CFG_DIM_COLOR: Record<CfgDim, string> = { 商品: '#00b42a', 物流
 
 /* ---------- 数据类型：差评率＝数据类型即指标（无二级指标下拉）；售后数据＝按归因拆分的固定指标选一；
    命中问题＝大类/小类自由配置。每个数据源全局只能被配置一次。
-   物流/服务类差评占比已下线（占比无从预估），物流/服务维度改由命中问题（AI分析）观察 ---------- */
+   物流/服务类差评占比与「发货后退款率·物流」已下线（占比无从预估），物流/服务维度改由命中问题（AI分析）观察 ---------- */
 export type CfgDType = '差评率' | '售后数据' | '命中问题';
 export const CFG_DTYPES: CfgDType[] = ['差评率', '售后数据', '命中问题'];
 /* 数据类型即指标的固定档：抽屉不再展示二级指标下拉 */
@@ -29,7 +29,6 @@ export const REAL_METRIC_DEFS: Record<CfgDType, RealMetricDef[]> = {
   售后数据: [
     { name: '售后率（排除退款）', caliber: '排除退款后的售后单量 ÷ 订单量' },
     { name: '发货后退款率', caliber: '发货后质量归因退款单 ÷ 订单量（品退）' },
-    { name: '发货后退款率·物流', caliber: '发货后物流归因退款单 ÷ 订单量（物流品退/超期退款）' },
   ],
   命中问题: [],
 };
@@ -102,10 +101,9 @@ const CFG_SEED_SPECS: CfgSeedSpec[] = [
     hits: [{ cat: '商品质量问题', sub: '有异味/刺鼻气味' }, { cat: '商品质量问题', sub: '做工瑕疵（开线/毛边/划痕/变形）' }],
   },
   {
-    id: 'cfg-logi-chat', dim: '物流', dtype: '命中问题', name: '物流配送命中', metric: '', scope: 'AI分析', indKey: 'logi-chat', demo: 2.7, w: 70,
+    id: 'cfg-logi-chat', dim: '物流', dtype: '命中问题', name: '物流配送命中', metric: '', scope: 'AI分析', indKey: 'logi-chat', demo: 2.7, w: 100,
     hits: [{ cat: '物流配送问题', sub: '物流停滞/长时间不更新' }, { cat: '物流配送问题', sub: '快递丢件/全程未收到' }],
   },
-  { id: 'cfg-logi-refund', dim: '物流', dtype: '售后数据', name: '物流品退率', metric: '发货后退款率·物流', hits: [], scope: '全部', indKey: 'logi-postrefund', demo: 1.4 },
   {
     id: 'cfg-serv-chat', dim: '服务', dtype: '命中问题', name: '服务体验命中', metric: '', scope: '客服打标', indKey: 'serv-chat', demo: 3.2, w: 100,
     hits: [{ cat: '服务体验问题', sub: '客服回复慢/服务态度差' }, { cat: '服务体验问题', sub: '售后推诿/问题无跟进' }],
@@ -127,25 +125,25 @@ const seedOf = (p: AuditPlat): CfgMetric[] => {
 
 export const DEFAULT_CFG_METRICS: CfgMetric[] = seedOf('淘宝');
 
-/* 配置按平台分键存储：funion:metricCfgV3:<平台>（V2 为单大类单小类+数据来源多选旧模型，视为过期不复用） */
-const CFG_KEY = (p: AuditPlat) => `funion:metricCfgV3:${p}`;
+/* 配置按平台分键存储：funion:metricCfgV3:<平台>（V2 为单大类单小类+数据来源多选旧模型，视为过期不复用）；
+   系列编码维度另开 series 前缀键，种子与商品维度同预设 */
+const CFG_KEY = (p: AuditPlat, scope: AuditScope = 'product') =>
+  scope === 'series' ? `funion:metricCfgV3:series:${p}` : `funion:metricCfgV3:${p}`;
 export const seedCfgMetrics = (p: AuditPlat): CfgMetric[] => seedOf(p);
-/* 旧档迁移：①已下线的「物流/服务类差评占比」行直接丢弃（含旧「评价数据」档映射来的），
-   物流/服务维度改由命中问题观察；②物流维旧「发货后退款率」改为「发货后退款率·物流」，与商品维同指标区分（数据源全局唯一） */
+/* 旧档迁移：已下线的「物流/服务类差评占比」与「发货后退款率·物流」（含物流维旧「发货后退款率」行）直接丢弃，
+   物流/服务维度改由命中问题观察；旧「评价数据」档映射为差评率 */
 const RETIRED_DTYPES = ['物流类差评占比', '服务类差评占比'];
 const migrate = (list: CfgMetric[]): CfgMetric[] => list
   .filter((m) => {
     const dt = (m.dtype as string) === '评价数据' ? (m.metric ?? '') : m.dtype;
-    return !RETIRED_DTYPES.includes(dt as string);
+    if (RETIRED_DTYPES.includes(dt as string)) return false;
+    if (m.metric === '发货后退款率·物流') return false;
+    return !(m.dim === '物流' && m.metric === '发货后退款率');
   })
-  .map((m) => {
-    if ((m.dtype as string) === '评价数据') return { ...m, dtype: '差评率' as CfgDType, metric: '差评率' };
-    if (m.dim === '物流' && m.metric === '发货后退款率') return { ...m, metric: '发货后退款率·物流' };
-    return m;
-  });
-export const loadCfgMetrics = (p: AuditPlat): CfgMetric[] => {
+  .map((m) => ((m.dtype as string) === '评价数据' ? { ...m, dtype: '差评率' as CfgDType, metric: '差评率' } : m));
+export const loadCfgMetrics = (p: AuditPlat, scope: AuditScope = 'product'): CfgMetric[] => {
   try {
-    const raw = localStorage.getItem(CFG_KEY(p));
+    const raw = localStorage.getItem(CFG_KEY(p, scope));
     if (raw) {
       const list = JSON.parse(raw) as CfgMetric[];
       if (Array.isArray(list) && list.length && list.every((x) => x && typeof x.weight === 'number' && typeof x.dtype === 'string' && typeof x.name === 'string' && Array.isArray(x.hits))) return migrate(list);
@@ -153,4 +151,4 @@ export const loadCfgMetrics = (p: AuditPlat): CfgMetric[] => {
   } catch { /* 损坏回退种子 */ }
   return seedOf(p);
 };
-export const saveCfgMetrics = (p: AuditPlat, list: CfgMetric[]) => localStorage.setItem(CFG_KEY(p), JSON.stringify(list));
+export const saveCfgMetrics = (p: AuditPlat, list: CfgMetric[], scope: AuditScope = 'product') => localStorage.setItem(CFG_KEY(p, scope), JSON.stringify(list));

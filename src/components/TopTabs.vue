@@ -81,12 +81,22 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick));
 
 /* 图标字标：取 label 首字符 */
 const badgeChar = (label: string) => label.charAt(0);
-/* 图标配色：按配置序稳定取色（不随拖拽重排变色） */
-const BADGE_PALETTE = ['#6b5bff', '#3d7cff', '#00a870', '#f7861a', '#12b8c8', '#e0489a', '#8a4dff', '#2f6bff', '#f4581c', '#3fbf3f'];
-const badgeColor = (tab: TabConfig) => {
-  const i = props.tabs.findIndex((t) => t.key === tab.key);
-  return BADGE_PALETTE[(i < 0 ? 0 : i) % BADGE_PALETTE.length];
+/* 图标配色：按应用 key 固定（增删入口/拖拽重排都不连带改其它应用图标色） */
+const BADGE_COLOR: Record<string, string> = {
+  'app-center': '#6b5bff',
+  'ops-center': '#3d7cff',
+  'cs-workbench': '#00a870',
+  'qc-center': '#12b8c8',
+  'qc-online': '#e0489a',
+  'reception-center': '#8a4dff',
+  'bee-plugin': '#2f6bff',
+  'funion-s': '#f4581c',
+  shunmai: '#6b5bff',
+  knowledge: '#3d7cff',
+  beezhitou: '#f7861a',
+  'material-center': '#12b8c8',
 };
+const badgeColor = (tab: TabConfig) => BADGE_COLOR[tab.key] ?? '#6b5bff';
 </script>
 
 <template>

@@ -707,12 +707,12 @@ const onPageWm = () => {
   pageWmKeys.value.forEach((k, i) => runWm(k, i * 180));
   pushToast('去水印任务已提交');
 };
-/* 右栏 Ai作图：本商品全部主图带入素材中心生图态 */
-const opsGo = inject<(t: string) => void>('opsGo');
+/* 右栏 Ai作图：本商品全部主图带入素材中心生图态（素材中心为独立顶栏应用） */
+const goApp = inject<(t: string) => void>('goApp');
 const goAiImg = () => {
   if (!d.mainImgs.length) { pushToast('该商品暂无主图可带入', 'warning'); return; }
   requestVsImg([...d.mainImgs], { id: props.row.link, name: props.row.title, platform: props.video ? '视频号' : '淘宝', shop: props.row.store });
-  opsGo?.('videoStudio');
+  goApp?.('material-center');
 };
 onBeforeUnmount(() => {
   if (wmTimer !== undefined) window.clearInterval(wmTimer);

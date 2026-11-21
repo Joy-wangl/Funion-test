@@ -63,12 +63,14 @@ export const TODO_FILE_META: Record<string, { lab: string; color: string }> = {
 export const todoFileMetaOf = (name: string): { lab: string; color: string } =>
   TODO_FILE_META[name.split('.').pop()?.toLowerCase() ?? ''] ?? { lab: '文档', color: '#4d8df6' };
 
-/** 优化方案（发起待办·优化类型下级）：商品优化＝商品下架/放宽售后/商品整改；编码优化＝编码禁用/放宽售后/编码整改；店铺优化＝放宽售后 */
+/** 优化方案（发起待办·优化类型下级）：商品优化＝商品下架/放宽售后/商品整改；编码优化＝编码禁用/编码整改（第一版不做放宽售后）；店铺优化＝放宽售后 */
 export const OPT_PLANS: Record<string, string[]> = {
   商品优化: ['商品下架', '放宽售后', '商品整改'],
-  编码优化: ['编码禁用', '放宽售后', '编码整改'],
+  编码优化: ['编码禁用', '编码整改'],
   店铺优化: ['放宽售后'],
 };
+/** 即时生效方案（编码禁用/商品下架）：不配置优化任务周期，仅最迟处理时间；放宽售后（商品/店铺）有周期（结束方式）且无需最迟处理时间 */
+export const IMMEDIATE_PLANS = ['编码禁用', '商品下架'];
 /** 放宽售后结束方式：达到指标后结束（目标商品/店铺体验分＋分值，开放式无结束日）／周期整改（自定义天数或自定义日期区间） */
 export interface TodoOptEnd {
   mode: '达到指标后结束' | '周期整改';
@@ -632,7 +634,8 @@ export interface TodoDraft {
   goods: ShopGood[];
   shops?: TodoShop[];
   senders: { name: string }[];
-  deadline: string;
+  /** 最迟处理时间；放宽售后即时生效无需处理时限，缺省 */
+  deadline?: string;
   type?: string;
   optPlan?: string;
   optEnd?: TodoOptEnd;

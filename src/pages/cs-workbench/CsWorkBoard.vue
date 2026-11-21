@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Modal from '../../components/Modal.vue';
 import { pushToast } from '../../components/toast';
 import { kbV2Products, type KbV2Code } from '../knowledge/goodsKbV2Data';
@@ -394,6 +394,19 @@ const itemEntry = computed(() => prodEntries.value.find((e) => e.it.id === selIt
 const item = computed(() => itemEntry.value?.it);
 const selSku = ref(item.value?.skus[0]?.id ?? '');
 const sku = computed(() => item.value?.skus.find((s) => s.id === selSku.value) ?? item.value?.skus[0]);
+/* SKU卡默认直显4个，超出向下展开剩余；切换会话/商品后回到默认4个 */
+const SKU_FOLD = 4;
+const skuExpanded = ref(false);
+const skusShown = computed(() => {
+  const list = item.value?.skus ?? [];
+  return skuExpanded.value ? list : list.slice(0, SKU_FOLD);
+});
+const skuRest = computed(() => Math.max(0, (item.value?.skus.length ?? 0) - SKU_FOLD));
+/* 展开后新露出的卡在面板滚动折叠线之下：把收起条滚入可视区，保证展开即见剩余 */
+const skuMoreEl = ref<HTMLElement | null>(null);
+watch(skuExpanded, (v) => {
+  if (v) nextTick(() => skuMoreEl.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+});
 /* 当前会话关联 SKU（会话种子 skuName 绑定）：仅选中商品＝本会话商品时导轨挂「会话」角标，切到订单内其它商品则无 */
 const sessionSkuId = computed(() => (props.session.skuName && selItemId.value === sessionItemId.value ? item.value?.skus.find((s) => s.name === props.session.skuName)?.id ?? '' : ''));
 const codeChipsI = computed(() => sku.value?.codes.length ? sku.value.codes : item.value?.codes ?? []);
@@ -413,6 +426,7 @@ watch(() => props.session.id, () => {
   selItemId.value = sessionItemId.value;
   selSku.value = item.value?.skus[0]?.id ?? '';
   selCodeI.value = codeChipsI.value[0]?.code ?? '';
+  skuExpanded.value = false;
   imgItemId.value = sessionItemId.value;
   imgSkuId.value = '';
   sampleMore.value = false;
@@ -422,27 +436,43 @@ watch(() => props.session.id, () => {
 watch(selItemId, () => {
   selSku.value = item.value?.skus[0]?.id ?? '';
   selCodeI.value = codeChipsI.value[0]?.code ?? '';
+  skuExpanded.value = false;
 });
 
-/* SKU基础信息（ID维度，位于基础信息之上）：默认查看态，点编辑进入编辑态 */
-const skuBaseStore = ref<Record<string, BaseRow[]>>({});
-const defaultSkuBase = (price: string | undefined): BaseRow[] => {
-  const n = parseFloat(price ?? '0') || 0;
-  return [
-    { label: 'SKU成本价', value: `${(n * 0.6).toFixed(2)}元` },
-    { label: '预估发货成本', value: '2.50元' },
-  ];
+/* ---------- 名称溢出气泡：仅截断时挂载自定义气泡（替代原生 title）；单例 Teleport 到 body，上下自动翻转＋视口夹取＋箭头跟随 ---------- */
+const tip = ref<null | { text: string; below: boolean }>(null);
+const tipStyle = ref<Record<string, string>>({});
+const tipEl = ref<HTMLElement | null>(null);
+const placeTip = (r: DOMRect, below: boolean, half: number) => {
+  const cx = clamp(r.left + r.width / 2, 8 + half, window.innerWidth - 8 - half);
+  tipStyle.value = {
+    left: cx + 'px',
+    top: (below ? r.bottom + 8 : r.top - 8) + 'px',
+    '--ax': clamp(r.left + r.width / 2 - cx, 12 - half, half - 12) + 'px',
+  };
 };
-const skuBase = computed(() => skuBaseStore.value[sku.value?.id ?? ''] ?? defaultSkuBase(sku.value?.price));
-const editingSku = ref(false);
-const skuDraft = ref<BaseRow[]>([]);
-const startSkuEdit = () => { skuDraft.value = skuBase.value.map((r) => ({ ...r })); editingSku.value = true; };
-const cancelSkuEdit = () => { editingSku.value = false; };
-const saveSkuEdit = () => { skuBaseStore.value[sku.value?.id ?? ''] = skuDraft.value.map((r) => ({ ...r })); editingSku.value = false; };
-const rowsSku = computed(() => (editingSku.value ? skuDraft.value : skuBase.value));
+const showTip = (e: MouseEvent) => {
+  const el = e.currentTarget as HTMLElement;
+  if (el.scrollWidth <= el.clientWidth) { tip.value = null; return; }
+  const r = el.getBoundingClientRect();
+  const below = r.top < 56;
+  tip.value = { text: el.textContent?.trim() ?? '', below };
+  placeTip(r, below, 140);
+  nextTick(() => { if (tipEl.value && tip.value) placeTip(r, below, tipEl.value.offsetWidth / 2); });
+};
+const hideTip = () => { tip.value = null; };
+watch([() => props.session.id, selItemId, selSku], hideTip);
+onMounted(() => {
+  window.addEventListener('scroll', hideTip, true);
+  window.addEventListener('resize', hideTip);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', hideTip, true);
+  window.removeEventListener('resize', hideTip);
+});
 
-/* 基础信息编辑（两维度各自草稿；保存时按同步规则落库） */
-const editing = ref<null | 'S' | 'I'>(null);
+/* 基础信息编辑（ID维度草稿；保存落本ID覆盖层，不回写系列编码） */
+const editing = ref<null | 'I'>(null);
 const draft = ref<BaseRow[]>([]);
 const startEdit = () => {
   draft.value = baseI.value.map((r) => ({ ...r }));
@@ -456,21 +486,6 @@ const saveEdit = () => {
     idBase.value[item.value.id] = { ...(idBase.value[item.value.id] ?? {}), [c.code]: rows };
   }
   editing.value = null;
-};
-
-/* 商品知识底部固定操作栏：默认查看态，点编辑进入当前维度可编辑块的编辑态；保存/取消只作用于已在编辑态的块（与各块行内编辑入口共存不冲突） */
-const kbEditing = computed(() => editingSku.value || editing.value !== null);
-const startKbEdit = () => {
-  startSkuEdit();
-  startEdit();
-};
-const saveKbEdit = () => {
-  if (editingSku.value) saveSkuEdit();
-  if (editing.value) saveEdit();
-};
-const cancelKbEdit = () => {
-  if (editingSku.value) cancelSkuEdit();
-  if (editing.value) cancelEdit();
 };
 
 /* 图片信息页签（素材 cat 缺省归其它） */
@@ -683,12 +698,12 @@ const optShownScores = computed(() => (optExpanded.value ? optShopScores.value :
         <div class="cwb-mod-h">
           <span class="cwb-mod-h-t">商品信息</span>
           <span class="cwb-kb-acts">
-            <template v-if="!kbEditing">
-              <button type="button" class="cwb-kb-link" @click="startKbEdit">编辑</button>
+            <template v-if="!editing">
+              <button type="button" class="cwb-kb-link" @click="startEdit">编辑</button>
             </template>
             <template v-else>
-              <button type="button" class="cwb-kb-foot-btn ghost" @click="cancelKbEdit">取消</button>
-              <button type="button" class="cwb-kb-foot-btn primary" @click="saveKbEdit">保存</button>
+              <button type="button" class="cwb-kb-foot-btn ghost" @click="cancelEdit">取消</button>
+              <button type="button" class="cwb-kb-foot-btn primary" @click="saveEdit">保存</button>
             </template>
           </span>
         </div>
@@ -704,12 +719,11 @@ const optShownScores = computed(() => (optExpanded.value ? optShopScores.value :
             type="button"
             class="cwb-prod-card"
             :class="{ on: e.it.id === (item?.id ?? '') }"
-            :title="e.it.name"
             @click="selItemId = e.it.id"
           >
             <img class="cwb-prod-card-img" :src="e.it.img" alt="">
             <span class="cwb-prod-card-info">
-              <span class="cwb-prod-card-name">{{ e.it.name }}</span>
+              <span class="cwb-prod-card-name" @mouseenter="showTip" @mouseleave="hideTip">{{ e.it.name }}</span>
               <span class="cwb-prod-card-id">商品ID {{ e.it.id }}</span>
             </span>
             <i v-if="e.it.id === sessionItemId" class="cwb-prod-card-sess">本会话</i>
@@ -717,42 +731,30 @@ const optShownScores = computed(() => (optExpanded.value ? optShopScores.value :
         </div>
         <!-- 商品ID维度（唯一维度：系列编码维度与维度切换器已按需求移除） -->
         <div class="cwb-id-cols">
-          <div class="cwb-sku-col">
-            <div class="cwb-sku-col-t">SKU</div>
-            <button
-              v-for="s in item?.skus ?? []"
-              :key="s.id"
-              type="button"
-              class="cwb-sku-thumb"
-              :class="{ on: s.id === (sku?.id ?? '') }"
-              :title="s.name + (s.id === sessionSkuId ? '（当前会话SKU）' : '')"
-              @click="selSku = s.id; selCodeI = s.codes[0]?.code ?? ''"
-            >
-              <img :src="s.img" alt="">
-              <i v-if="s.id === sessionSkuId" class="cwb-sku-sess">会话</i>
-            </button>
-          </div>
           <div class="cwb-id-main">
-            <!-- SKU信息：右主内容首块，基础信息同款文字栅格（SKU成本价/预估发货成本）；商品信息（主图/名称/商品ID）由上方切换条卡片承载，此处不重复 -->
+            <!-- SKU信息：SKU直显卡片（用户订单卡同款卡语言、暖橙区分；内容=SKU图/名称）；默认4个，超出向下展开剩余 -->
             <div class="cwb-kb-sec">
-              <div class="cwb-kb-sec-t">
-                SKU信息
-                <template v-if="editingSku">
-                  <button type="button" class="cwb-edit" @click="saveSkuEdit">保存</button>
-                  <button type="button" class="cwb-edit cancel" @click="cancelSkuEdit">取消</button>
-                </template>
-              </div>
-              <div class="cwb-base-grid">
-                <div class="cwb-base-cell">
-                  <span class="k">SKU名称</span>
-                  <span class="v" :title="sku?.name">{{ sku?.name }}</span>
+              <div class="cwb-kb-sec-t">SKU信息</div>
+              <div class="cwb-sku-cards">
+                <div
+                  v-for="s in skusShown"
+                  :key="s.id"
+                  role="button"
+                  tabindex="0"
+                  class="cwb-sku-card"
+                  :class="{ on: s.id === (sku?.id ?? '') }"
+                  @click="selSku = s.id; selCodeI = s.codes[0]?.code ?? ''"
+                  @keydown.enter="selSku = s.id; selCodeI = s.codes[0]?.code ?? ''"
+                >
+                  <img class="cwb-sku-card-img" :src="s.img" alt="">
+                  <span class="cwb-sku-card-name" @mouseenter="showTip" @mouseleave="hideTip">{{ s.name }}</span>
+                  <i v-if="s.id === sessionSkuId" class="cwb-sku-card-sess">会话</i>
                 </div>
-                <div v-for="r in rowsSku" :key="r.label" class="cwb-base-cell">
-                  <span class="k">{{ r.label }}</span>
-                  <input v-if="editingSku" v-model="r.value" class="cwb-base-inp">
-                  <span v-else class="v">{{ r.value }}</span>
-                </div>
               </div>
+              <button v-if="skuRest > 0" ref="skuMoreEl" type="button" class="cwb-sku-more" :class="{ open: skuExpanded }" @click="skuExpanded = !skuExpanded">
+                {{ skuExpanded ? '收起' : `展开更多(${skuRest})` }}
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
             </div>
 
             <div class="cwb-code-chips">
@@ -1136,4 +1138,10 @@ const optShownScores = computed(() => (optExpanded.value ? optShopScores.value :
       ><kbd>{{ i + 1 }}</kbd><span class="cwb-hotpal-name">{{ s.name }}</span></button>
     </div>
   </div>
+  <!-- 名称溢出气泡：单例挂 body，避免被面板 overflow 裁切 -->
+  <Teleport to="body">
+    <Transition name="cwb-tip">
+      <div v-if="tip" ref="tipEl" class="cwb-tip" :class="{ below: tip.below }" :style="tipStyle">{{ tip.text }}</div>
+    </Transition>
+  </Teleport>
 </template>

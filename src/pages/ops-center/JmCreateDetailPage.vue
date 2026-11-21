@@ -26,12 +26,12 @@ const skuShow = ref(true);
 const getJmDetail = inject<(link: string) => any>('getJmDetail');
 const d = reactive(getJmDetail ? getJmDetail(props.row.link) : JSON.parse(JSON.stringify(sgJmDetail))) as typeof sgJmDetail;
 
-/* 右栏 Ai作图：本商品全部主图带入素材中心生图态 */
-const opsGo = inject<(t: string) => void>('opsGo');
+/* 右栏 Ai作图：本商品全部主图带入素材中心生图态（素材中心为独立顶栏应用） */
+const goApp = inject<(t: string) => void>('goApp');
 const goAiImg = () => {
   if (!d.mainImgs.length) { pushToast('该商品暂无主图可带入', 'warning'); return; }
   requestVsImg([...d.mainImgs], { id: d.productId, name: props.row.title, platform: '京麦', shop: props.row.store });
-  opsGo?.('videoStudio');
+  goApp?.('material-center');
 };
 
 /* ---------- 规格/SKU 联动模型：SKU 行＝种子（d.skus）投影，字段编辑直写种子 ----------

@@ -45,7 +45,7 @@
           <th style="width: 100px">优化类型</th>
           <th style="width: 220px">优化对象</th>
           <th style="width: 90px">处理人</th>
-          <th style="width: 300px">数据指标对比（起点 → 当前）</th>
+          <th style="width: 300px">数据指标对比（创建日期(前一日)-昨日）</th>
           <th style="width: 90px">状态</th>
           <th>操作</th>
         </tr>
@@ -120,7 +120,7 @@ import QcTodoCreateDrawer, { type TodoCreatePayload } from './QcTodoCreateDrawer
 import QcTodoDetailDrawer from './QcTodoDetailDrawer.vue';
 import QcTrendModal from './QcTrendModal.vue';
 import QcShopScoreTrend from './QcShopScoreTrend.vue';
-import { QC_TODOS, todoFromDraft, type QcTodo } from './qcTodoData';
+import { IMMEDIATE_PLANS, QC_TODOS, todoFromDraft, type QcTodo } from './qcTodoData';
 import { qcShopGoods, qcShops, shopGoodHitTypes, shopGoodOfCode, onlineSeries, type OnlineShop, type ShopGood } from './qcOnlineData';
 import { metricTrend, type ScopeTotals } from './qcCenterData';
 
@@ -143,7 +143,8 @@ const todayIso = () => {
 };
 /* 关联商品：待办自带 goods 优先；编码优化种子周期写在系列商品 optTask（todoId 回链），待办无 goods 时回查 */
 const goodsOf = (t: QcTodo): ShopGood[] => (t.goods?.length ? t.goods : qcShopGoods.value.filter((g) => g.optTask?.todoId === t.id));
-/* 优化周期：待办自带 optCycle 优先；种子口径周期写在关联商品 optTask（todoId 回链），店铺型回查旗下商品 */
+/* 优化周期：待办自带 optCycle 优先；种子口径周期写在关联商品 optTask（todoId 回链），店铺型回查旗下商品；
+   即时生效方案（编码禁用/商品下架）不配周期，以创建日→最迟处理日合成对比窗口 */
 interface Cycle { start: string; end: string; openEnd?: boolean; }
 const cycleOf = (t: QcTodo): Cycle | null => {
   if (t.optCycle) return t.optCycle;
@@ -153,6 +154,9 @@ const cycleOf = (t: QcTodo): Cycle | null => {
     const ids = new Set(t.shops.map((s) => s.id));
     const g = qcShopGoods.value.find((x) => ids.has(x.shopId) && x.optTask && (!x.optTask.todoId || x.optTask.todoId === t.id));
     if (g?.optTask) return g.optTask;
+  }
+  if (IMMEDIATE_PLANS.includes(t.optPlan ?? '')) {
+    return { start: (t.time ?? '').slice(0, 10) || todayIso(), end: (t.deadline ?? '').slice(0, 10) || todayIso() };
   }
   return null;
 };
@@ -282,16 +286,15 @@ const rows = computed(() => baseRows.value.filter((r) => r.kind === f.value.kind
 /* 创建任务：提交后生成待办并把优化周期写回关联商品（挂「优化中」标签），与店铺商品入口同闭环 */
 const createOpen = ref(false);
 const onCreated = (p: TodoCreatePayload) => {
-  if (p.optCycle) {
-    const todo = todoFromDraft({
-      title: p.title, priority: p.priority, body: p.body, files: p.files, goods: p.goods,
-      senders: p.senders, deadline: p.deadline, type: p.type || '商品优化',
-      optPlan: p.optPlan, optEnd: p.optEnd, optCycle: p.optCycle, shops: p.shops,
-      autoTo: p.senders.length ? undefined : '接待段',
-    });
-    QC_TODOS.push(todo);
-    p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
-  }
+  const todo = todoFromDraft({
+    title: p.title, priority: p.priority, body: p.body, files: p.files, goods: p.goods,
+    senders: p.senders, deadline: p.deadline, type: p.type || '商品优化',
+    optPlan: p.optPlan, optEnd: p.optEnd, optCycle: p.optCycle, shops: p.shops,
+    autoTo: p.senders.length ? undefined : '接待段',
+  });
+  QC_TODOS.push(todo);
+  /* 即时生效方案（禁用/下架）无周期：不写回 optTask，列表侧按创建日→最迟处理日合成对比窗口 */
+  if (p.optCycle) p.goods.forEach((gd) => { gd.optTask = { ...p.optCycle!, todoId: todo.id }; });
   createOpen.value = false;
 };
 

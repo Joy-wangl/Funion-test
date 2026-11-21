@@ -15,6 +15,7 @@ import {
   exemptCondText,
   exemptNameText,
   type AuditPlat,
+  type AuditScope,
   type ExemptCond,
   type ExemptMode,
   type ExemptOp,
@@ -23,14 +24,14 @@ import {
 } from './qcAuditData';
 import { pushToast } from '../../components/toast';
 
-/* 平台维度由合并页（权重与豁免）统一持有，本段只展示/编辑当前平台的豁免规则 */
-const props = defineProps<{ plat: AuditPlat }>();
+/* 平台/配置维度由指标配置页统一下发，本段只展示/编辑当前平台×维度的豁免规则；scope 变化经 :key 重挂载换存档 */
+const props = withDefaults(defineProps<{ plat: AuditPlat; scope?: AuditScope }>(), { scope: 'product' });
 
-const KEY = 'funion:auditExempts';
+const keyOf = () => (props.scope === 'series' ? 'funion:auditExempts:series' : 'funion:auditExempts');
 const load = (): ExemptRule[] => {
   let list: ExemptRule[] | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(keyOf());
     if (raw) list = JSON.parse(raw) as ExemptRule[];
   } catch { /* 损坏回退默认 */ }
   const base = (list ?? structuredClone(DEFAULT_EXEMPTS)).filter((r) => (EXEMPT_TYPES as readonly string[]).includes(r.type));
@@ -48,12 +49,12 @@ const load = (): ExemptRule[] => {
 
 const rules = ref<ExemptRule[]>(load());
 
-/* 稽查周期＝稽查取数时间窗（近 N 天）：按平台分键存储，缺省 30 天 */
-const CYCLE_KEY = (p: AuditPlat) => `funion:auditCycle:${p}`;
+/* 稽查周期＝稽查取数时间窗（近 N 天）：按平台×维度分键存储，缺省 30 天 */
+const CYCLE_KEY = (p: AuditPlat, scope: AuditScope) => (scope === 'series' ? `funion:auditCycle:series:${p}` : `funion:auditCycle:${p}`);
 const CYCLE_DEFAULT = 30;
-const loadCycle = (p: AuditPlat): number => {
+const loadCycle = (p: AuditPlat, scope: AuditScope): number => {
   try {
-    const raw = localStorage.getItem(CYCLE_KEY(p));
+    const raw = localStorage.getItem(CYCLE_KEY(p, scope));
     if (raw !== null) {
       const n = Number(JSON.parse(raw));
       if (Number.isFinite(n)) return Math.max(1, Math.min(365, Math.round(n)));
@@ -61,8 +62,13 @@ const loadCycle = (p: AuditPlat): number => {
   } catch { /* 损坏回退缺省 */ }
   return CYCLE_DEFAULT;
 };
-const cycleDays = ref(loadCycle(props.plat));
-watch(() => props.plat, (p) => { cycleDays.value = loadCycle(p); });
+const cycleDays = ref(loadCycle(props.plat, props.scope));
+watch(() => props.plat, (p) => { cycleDays.value = loadCycle(p, props.scope); });
+/* 未保存守卫：规则/周期改动后切换平台/维度先确认 */
+const snap = () => JSON.stringify([rules.value, cycleDays.value]);
+let baseline = snap();
+const blockPlatChange = () => snap() !== baseline && !window.confirm(`正在编辑「${props.plat}」稽查规则，切换平台/配置维度将放弃未保存的修改，是否继续？`);
+defineExpose({ blockPlatChange });
 const setCycle = (raw: string) => {
   const d = raw.replace(/\D/g, '');
   cycleDays.value = d === '' ? 1 : Math.min(365, Number(d));
@@ -158,8 +164,9 @@ const remove = (r: ExemptRule) => {
 const toggle = (r: ExemptRule) => { r.enabled = !r.enabled; };
 
 const save = () => {
-  localStorage.setItem(KEY, JSON.stringify(rules.value));
-  localStorage.setItem(CYCLE_KEY(props.plat), JSON.stringify(cycleDays.value));
+  localStorage.setItem(keyOf(), JSON.stringify(rules.value));
+  localStorage.setItem(CYCLE_KEY(props.plat, props.scope), JSON.stringify(cycleDays.value));
+  baseline = snap();
   pushToast('稽查规则配置已保存');
 };
 const reset = () => {
@@ -200,7 +207,7 @@ const reset = () => {
     </div>
     <div class="qc-au-banner">
       <span class="qc-au-banner-ico">!</span>
-      <span>豁免按「类型 → 条件 → 方式」逐条命中，仅对「{{ plat }}」平台生效：命中任一启用规则后，该商品当考核周期不参与稽查评分；减权系数按比例降低稽查权重，延迟考核顺延对应天数后再计入。</span>
+      <span>豁免按「类型 → 条件 → 方式」逐条命中，仅对「{{ plat }}」平台生效：命中任一启用规则后，{{ scope === 'series' ? '该系列编码' : '该商品' }}当考核周期不参与稽查评分；减权系数按比例降低稽查权重，延迟考核顺延对应天数后再计入。</span>
     </div>
 
     <div class="qc-au-card">

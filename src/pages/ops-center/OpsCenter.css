@@ -4315,16 +4315,6 @@
 .ops-center .sg-sales-hd-i { font-style: normal; color: var(--color-text-3); cursor: help; }
 .ops-center .sg-sales-mid { display: flex; align-items: center; gap: 10px; }
 .ops-center .sg-sales-foot { font-size: var(--fs-aux); color: var(--color-text-3); white-space: nowrap; }
-/* 销售情况复合列：订单/评价两组各一行，组内三项内联；比率按阈值着色 */
-.ops-center .sg-sale { display: flex; flex-direction: column; gap: 6px; }
-.ops-center .sg-sale-row { display: flex; align-items: center; gap: 10px; }
-.ops-center .sg-sale-item { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-aux); white-space: nowrap; }
-.ops-center .sg-sale-item i { font-style: normal; color: var(--color-text-3); }
-.ops-center .sg-sale-item b { font-weight: 500; color: var(--color-text); }
-.ops-center .sg-sale-item b.rate-good { color: #19a56f; }
-.ops-center .sg-sale-item b.rate-bad { color: #ef4444; }
-.ops-center .sg-sale-item b.rate-warn { color: #f59e0b; }
-.ops-center .sg-sale-empty { font-size: var(--fs-aux); color: var(--color-text-3); }
 /* 7 日销量：迷你趋势图（仅平滑曲线＋圆点、无背景填充），全 0 虚线占位；图右「时刻」入口开 7 日趋势弹窗；悬浮白气泡展示日期＋具体值 */
 .ops-center .sg-s7-chart { position: relative; display: flex; width: 104px; height: 44px; }
 .ops-center .sg-s7-line { position: absolute; left: 0; top: 0; }

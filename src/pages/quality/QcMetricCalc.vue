@@ -5,8 +5,8 @@
 import { computed, ref, watch } from 'vue';
 import Modal from '../../components/Modal.vue';
 import {
-  PLATFORM_PRESETS, scoreOf, gradeOf,
-  type AuditDim, type AuditPlat,
+  PLATFORM_PRESETS, auditWeightsKeyOf, scoreOf, gradeOf,
+  type AuditDim, type AuditPlat, type AuditScope,
 } from './qcAuditData';
 import {
   CFG_DIMS, CFG_DIM_CN, CFG_DIM_COLOR, CFG_DTYPE_META,
@@ -14,17 +14,16 @@ import {
   type CfgDim, type CfgMetric,
 } from './qcMetricCfgData';
 
-const props = defineProps<{ plat: AuditPlat }>();
+const props = withDefaults(defineProps<{ plat: AuditPlat; scope?: AuditScope }>(), { scope: 'product' });
 
 /* 计算方式说明：弹窗承载（原页顶三行说明文案收进弹窗） */
 const helpOpen = ref(false);
 
-/* 总分维度权重：取该平台已保存值，缺省回退预设（与权重配置页同源） */
-const wKeyOf = (p: AuditPlat) => (p === '淘宝' ? 'funion:auditWeights' : `funion:auditWeights:${p}`);
+/* 总分维度权重：取该平台×维度已保存值，缺省回退预设（与权重配置页同源） */
 const loadDims = (p: AuditPlat): Record<AuditDim, number> => {
   const preset = PLATFORM_PRESETS[p].dims;
   try {
-    const raw = localStorage.getItem(wKeyOf(p));
+    const raw = localStorage.getItem(auditWeightsKeyOf(p, props.scope));
     if (raw) {
       const d = (JSON.parse(raw) as { dims?: Partial<Record<AuditDim, number>> }).dims;
       if (d) return { ...preset, ...d } as Record<AuditDim, number>;
@@ -38,7 +37,7 @@ const dims = ref<Record<AuditDim, number>>(loadDims(props.plat));
 /* 实际值可手动输入：得分/维度分/总分/雷达即时重算（初值取配置行示例值 demo） */
 const metrics = ref<Record<string, number>>({});
 const reload = (p: AuditPlat) => {
-  rows.value = loadCfgMetrics(p);
+  rows.value = loadCfgMetrics(p, props.scope);
   dims.value = loadDims(p);
   metrics.value = Object.fromEntries(rows.value.map((m) => [m.id, m.demo ?? m.fullLine]));
 };
@@ -149,7 +148,7 @@ const dimColor = (d: CfgDim) => CFG_DIM_COLOR[d];
           <circle v-for="(v, i) in sampleVals" :key="`c${i}`" :cx="pt(i, v).split(',')[0]" :cy="pt(i, v).split(',')[1]" r="3.2" class="dot" />
         </svg>
         <div class="qc-au-legend">
-          <span class="qc-au-legend-i"><i class="me" />本商品</span>
+          <span class="qc-au-legend-i"><i class="me" />{{ scope === 'series' ? '本系列' : '本商品' }}</span>
           <span class="qc-au-legend-i"><i class="base" />行业基准</span>
         </div>
       </div>
