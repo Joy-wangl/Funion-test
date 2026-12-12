@@ -12,7 +12,7 @@ import { GRADE_COLOR, SHOP_GRADES, SHOP_LOGO, SHOP_PLATS, onlineHitCats, onlineS
 import { PROBLEM_TYPE_COLOR } from './qcCenterData';
 import { qcGet } from './qcApi';
 
-defineProps<{ onPickGoods?: (shopId: string) => void; onJumpAfter?: () => void; onJumpGoods?: () => void; onJumpReview?: () => void; onJumpOpt?: () => void; onShopOpt?: (s: OnlineShop) => void; onShopViewOpt?: (s: OnlineShop) => void }>();
+defineProps<{ onPickGoods?: (shopId: string) => void; onPickImpact?: (shopId: string) => void; onJumpAfter?: () => void; onJumpGoods?: () => void; onJumpReview?: () => void; onJumpOpt?: () => void; onShopOpt?: (s: OnlineShop) => void; onShopViewOpt?: (s: OnlineShop) => void }>();
 
 const shops = qcShops;
 /* 综合评级：阈值同问题商品定义页 SHOP_GRADE_CFG；新店观察期不计入评级，灰标「不计入」；档位色取数据层单一出口 GRADE_COLOR */
@@ -808,12 +808,19 @@ const sparkHoverVal = (m: SparkEntry, key: string) => { const h = sparkHoverOf(k
     </div>
 
     <!-- 一级看板：口径＝页首平台切换＋生效查询条件（与二级列表同源 filtered）；
-         体验分维度数据（综合均值＋评级分布＋四维分解）统一归入「体验分均值与等级分布」模块，总览仅余业务量四卡 -->
+         体验分维度数据（综合均值＋评级分布＋四维分解）统一归入「体验分均值与等级分布」模块，总览＝全部店铺入口＋业务量五卡 -->
     <div v-if="tier === 'board'" class="qc-ov-panel qc-sl-ov">
       <div class="qc-sec-head">
         <div class="qc-sec-title">店铺数据总览</div>
       </div>
-      <div class="qc-flat-grid cols-5">
+      <div class="qc-flat-grid cols-6">
+        <div class="flat-card after-card link qc-sl-all" title="符合当前查询条件的店铺数；点击进入店铺列表，代入相同查询条件" @click="gotoList(applied.grade)">
+          <div class="k">全部店铺</div>
+          <div class="v">{{ filtered.length.toLocaleString() }}</div>
+          <div class="after-sess sess-row">
+            <svg class="all-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </div>
+        </div>
         <div class="flat-card after-card link" title="店铺旗下商品订单总数；售后率 = 售后订单 ÷ 订单总数；点击查看售后单列表" @click="onJumpAfter?.()">
           <div class="k">订单数据</div>
           <div class="v">{{ boardAgg.orders.toLocaleString() }}</div>
@@ -1160,6 +1167,7 @@ const sparkHoverVal = (m: SparkEntry, key: string) => { const h = sparkHoverOf(k
             </td>
             <td>
               <div class="qc-op-col">
+                <a @click="onPickImpact?.(s.id)">影响分析</a>
                 <a @click="onPickGoods?.(s.id)">店铺商品</a>
                 <a @click="openTrend(s)">趋势图</a>
                 <!-- 优化任务二态（同店铺商品/监控列表）：优化中＝查看关联待办详情；否则＝发起店铺优化任务 -->

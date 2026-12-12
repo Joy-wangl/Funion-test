@@ -210,7 +210,7 @@ const REV_RATE_OPTIONS = [
 const onRevRate = (v: string) => { revRate.value = v; };
 /* 售后单场景查询条件 pill：售后类型（与平台、小类行同语言，即时生效） */
 const afterTypeSel = ref<string | null>(null);
-/* 行级条件（会话数据平台行右端 / 售后数据售后类型行右端）：有没有会话 / 是否有客服标签，两场景同名同选项 */
+/* 行级条件（会话数据平台行 / 售后数据售后类型行，均随胶囊左对齐）：有没有会话 / 是否有客服标签，两场景同名同选项 */
 const SESS_OPTS = ['全部', '有会话', '无会话'];
 const TAG_OPTS = ['全部', '已打标', '未打标'];
 const afterSess = ref('全部');
@@ -1170,7 +1170,7 @@ const noneText = computed(() => (selCode.value
                     </div>
                     <!-- 星级筛选下拉：系列/商品两维度评价场景均置于工具行右端 -->
                     <BubbleSelect v-if="scene === 'review'" class-name="qc-rev-rate-sel" :value="revRate" :options="REV_RATE_OPTIONS" @change="onRevRate" />
-                    <!-- 会话数据场景行级条件（平台行右端）：有没有会话 / 是否有客服标签，即时生效 -->
+                    <!-- 会话数据场景行级条件（紧随平台页签左对齐）：有没有会话 / 是否有客服标签，即时生效 -->
                     <div v-if="scene === 'chat'" class="qc-d-rowq">
                       <span class="qc-d-seg-q"><i>有没有会话</i><BubbleSelect :value="chatSess" :options="SESS_OPTS" @change="(v: string) => (chatSess = v)" /></span>
                       <span class="qc-d-seg-q"><i>是否有客服标签</i><BubbleSelect :value="chatTagged" :options="TAG_OPTS" @change="(v: string) => (chatTagged = v)" /></span>
@@ -1190,7 +1190,7 @@ const noneText = computed(() => (selCode.value
                           @click="pickAfterType(p.key)"
                         >{{ p.key }}<i>{{ p.count }}</i></button>
                       </div>
-                      <!-- 行级查询条件（售后类型行右端）：有没有会话 / 是否有客服标签，即时生效 -->
+                      <!-- 行级查询条件（与售后类型胶囊同行左对齐）：有没有会话 / 是否有客服标签，即时生效 -->
                       <div class="qc-d-seg-qrow">
                         <span class="qc-d-seg-q"><i>有没有会话</i><BubbleSelect :value="afterSess" :options="SESS_OPTS" @change="(v: string) => (afterSess = v)" /></span>
                         <span class="qc-d-seg-q"><i>是否有客服标签</i><BubbleSelect :value="afterTagged" :options="TAG_OPTS" @change="(v: string) => (afterTagged = v)" /></span>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-/* ---------- 配置中心 · 指标配置：页内序＝配置维度切换（商品分/系列编码分）→ 平台 tab → 权重配置（总分维度权重）→ 维度分指标配置（统一表）。
+/* ---------- 配置中心 · 指标配置：页内序＝配置维度切换（商品分/系列编码分）→（系列：平台权重层，高于维度权重一级）→ 平台 tab → 权重配置（总分维度权重）→ 维度分指标配置（统一表）。
    两维度结构同构、存档独立（series 前缀键）；计算说明 / 稽查规则（稽查周期＋豁免规则）＝平台级入口，与平台 tab 同排（右端），均为页内二级态（返回钮回主态），随当前平台×维度计算，不做独立路由。 ---------- */
 import { ref } from 'vue';
 import QcAuditWeight from './QcAuditWeight.vue';
 import QcAuditExempt from './QcAuditExempt.vue';
 import QcCfgMetricTable from './QcCfgMetricTable.vue';
 import QcMetricCalc from './QcMetricCalc.vue';
+import QcSeriesPlatWeight from './QcSeriesPlatWeight.vue';
 import { AUDIT_PLATS, SCOPE_LABEL, type AuditPlat, type AuditScope } from './qcAuditData';
 import { SHOP_LOGO } from './qcOnlineData';
 
@@ -19,14 +20,17 @@ const calcOpen = ref(false);
 const weightRef = ref<InstanceType<typeof QcAuditWeight> | null>(null);
 const tableRef = ref<InstanceType<typeof QcCfgMetricTable> | null>(null);
 const exemptRef = ref<InstanceType<typeof QcAuditExempt> | null>(null);
+const platWRef = ref<InstanceType<typeof QcSeriesPlatWeight> | null>(null);
 const setPlat = (p: AuditPlat) => {
   if (p === plat.value) return;
+  if (platWRef.value?.blockPlatChange()) return;
   if (weightRef.value?.blockPlatChange()) return;
   if (tableRef.value?.blockPlatChange()) return;
   plat.value = p;
 };
 const setScope = (s: AuditScope) => {
   if (s === scope.value) return;
+  if (platWRef.value?.blockPlatChange()) return;
   if (weightRef.value?.blockPlatChange()) return;
   if (tableRef.value?.blockPlatChange()) return;
   if (exemptRef.value?.blockPlatChange()) return;
@@ -83,8 +87,9 @@ const backMain = () => { exemptOpen.value = false; calcOpen.value = false; };
     <!-- 稽查规则 / 计算说明 页内二级态 -->
     <QcAuditExempt v-if="exemptOpen" ref="exemptRef" :key="`ex-${scope}`" :plat="plat" :scope="scope" />
     <QcMetricCalc v-else-if="calcOpen" :key="`calc-${scope}`" :plat="plat" :scope="scope" />
-    <!-- 主态：先各维度总分权重→再各维度指标与分值配置（统一表，可编辑） -->
+    <!-- 主态：系列先平台权重层（高于维度权重一级）→各维度总分权重→各维度指标与分值配置（统一表，可编辑） -->
     <template v-else>
+      <QcSeriesPlatWeight v-if="scope === 'series'" ref="platWRef" key="pw-series" />
       <QcAuditWeight ref="weightRef" :key="`w-${scope}`" :plat="plat" :scope="scope" />
       <QcCfgMetricTable ref="tableRef" :key="`t-${scope}`" :plat="plat" :scope="scope" />
     </template>

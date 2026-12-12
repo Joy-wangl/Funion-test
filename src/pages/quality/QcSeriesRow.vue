@@ -21,7 +21,7 @@ import {
   seriesTagBrief,
   type TagBrief,
 } from '../quality2/qc2Data';
-import { codeMarkPlatforms, codeOwnMarkPlatforms, isHitCanceled, onlineChatBrief, onlineOwnerOf, onlineReviewBrief, onlineSessionsOf, seriesMarkPlatforms, seriesOptOf, seriesProblemCodes, setSeriesProblemMarks, type ProblemMark } from './qcOnlineData';
+import { codeMarkPlatforms, codeOwnMarkPlatforms, isHitCanceled, onlineChatBrief, onlineOwnerOf, onlineRefundOrders, onlineReviewBrief, onlineScoreOf, onlineSessionsOf, seriesMarkPlatforms, seriesOptOf, seriesProblemCodes, setSeriesProblemMarks, type ProblemMark } from './qcOnlineData';
 import { pushToast } from '../../components/toast';
 import type { Platform, PlatformStat } from './data';
 import PlatLogo from './PlatLogo.vue';
@@ -112,7 +112,20 @@ const markChips = computed<string[]>(() => {
 });
 /* 售后率口径与售后列表一致：售后单 / 订单量 */
 const afterRate = computed(() => (props.series.orders ? props.series.afterSales / props.series.orders : 0));
-/* 聊天数据三口径（会话总数/风险会话/风险率），与抽屉会话同源 */
+/* 系列评分：总分＋等级＋五维子分（两列子分网格），与排序取值同源 */
+const scoreBrief = computed(() => onlineScoreOf(props.series));
+const GRADE_CLS: Record<string, string> = { 优秀: 'ok', 良好: 'good', 中等: 'warn', 待改进: 'bad' };
+const scoreDims = computed(() => [
+  { k: '品质', v: scoreBrief.value.quality },
+  { k: '物流', v: scoreBrief.value.logistics },
+  { k: '售后', v: scoreBrief.value.after },
+  { k: '退款', v: scoreBrief.value.refund },
+  { k: '差评', v: scoreBrief.value.review },
+]);
+/* 退款订单/退款率：退款率=退款订单/订单总数，与筛选退款率区间同口径 */
+const refundOrders = computed(() => onlineRefundOrders(props.series));
+const refundRateLive = computed(() => (props.series.orders ? refundOrders.value / props.series.orders : 0));
+/* 聊天数据四口径（会话总数/已分析＋覆盖率/风险会话/风险率），与抽屉会话同源 */
 const chatBrief = computed(() => onlineChatBrief(props.series));
 /* 评价数据三口径（评价数/差评数/差评占比）：系列编码关联商品ID的评价，与抽屉评价场景同源 */
 const reviewBrief = computed(() => onlineReviewBrief(props.series));
@@ -161,7 +174,6 @@ const reviewMatrix = computed(() => {
   stats.forEach((p, i) => { out[p.platform] = { total: totals[i], bad: bads[i] }; });
   return out;
 });
-const afterRateCls = (v: number) => (v < 0.03 ? 'ok' : v < 0.05 ? 'warn' : 'bad');
 /* 问题涉及部门生效时：命中类型 / 涉及部门 / 平台矩阵命中仅保留该部门负责类型的数据 */
 const seriesHitsLive = computed(() => {
   if (!props.online) return props.series.problemHits;
@@ -344,10 +356,21 @@ const platTagBrief = (pl: Platform): TagBrief | null => {
         <span class="qc-sg-opttag" :title="`优化任务周期 ${optInfo.task.start} ~ ${optInfo.task.openEnd ? '至今（达到指标后结束）' : optInfo.task.end}`"><i></i>优化任务</span>
       </div>
     </td>
+    <td v-if="online" class="col-name qc-score-data">
+      <div class="qc-score-top">
+        <span class="qc-score-v">{{ scoreBrief.total.toFixed(1) }}</span>
+        <span class="qc-score-grade" :class="GRADE_CLS[scoreBrief.grade]">{{ scoreBrief.grade }}</span>
+      </div>
+      <div class="qc-score-grid">
+        <span v-for="d in scoreDims" :key="d.k"><i>{{ d.k }}</i>{{ d.v.toFixed(1) }}</span>
+      </div>
+    </td>
     <td v-if="online" class="col-name qc-order-data">
       <div><span class="qc-cd-lb">订单总数：</span><span class="qc-cd-v">{{ series.orders.toLocaleString() }}</span></div>
-      <div><span class="qc-cd-lb">售后订单：</span><span class="qc-cd-v">{{ series.afterSales.toLocaleString() }}</span></div>
-      <div><span class="qc-cd-lb">售后率：</span><span class="qc-cd-v"><span class="rate" :class="afterRateCls(afterRate)">{{ pct(afterRate) }}</span></span></div>
+      <div><span class="qc-cd-lb">退款订单：</span><span class="qc-cd-v">{{ refundOrders.toLocaleString() }}</span></div>
+      <div><span class="qc-cd-lb">售后单：</span><span class="qc-cd-v qc-cd-blue">{{ series.afterSales.toLocaleString() }}</span></div>
+      <div><span class="qc-cd-lb">退款率：</span><span class="qc-cd-v"><span class="rate" :class="rateCls(refundRateLive)">{{ pct(refundRateLive) }}</span></span></div>
+      <div><span class="qc-cd-lb">售后率：</span><span class="qc-cd-v"><span class="rate" :class="rateCls(afterRate)">{{ pct(afterRate) }}</span></span></div>
     </td>
     <template v-else>
       <td>{{ series.orders.toLocaleString() }}</td>
@@ -356,8 +379,9 @@ const platTagBrief = (pl: Platform): TagBrief | null => {
     </template>
     <td v-if="online" class="col-name qc-chat-data">
       <div><span class="qc-cd-lb">会话总数：</span><span class="qc-cd-v">{{ chatBrief.total.toLocaleString() }}</span></div>
+      <div><span class="qc-cd-lb">已分析：</span><span class="qc-cd-v">{{ chatBrief.analyzed }} ({{ pct(chatBrief.coverage) }})</span><span v-if="chatBrief.insufficient" class="qc-sample-chip">样本不足</span></div>
       <div><span class="qc-cd-lb">风险会话：</span><span class="qc-cd-v"><span :class="chatBrief.risk ? 'rate bad' : ''">{{ chatBrief.risk }}</span></span></div>
-      <div><span class="qc-cd-lb">风险率：</span><span class="qc-cd-v"><span class="rate" :class="afterRateCls(chatBrief.rate)">{{ pct(chatBrief.rate) }}</span></span></div>
+      <div><span class="qc-cd-lb">风险率：</span><span class="qc-cd-v">{{ pct(chatBrief.rate) }}</span></div>
     </td>
     <template v-else>
       <td><span v-if="series.chatRiskHits" class="rate bad">{{ series.chatRiskHits }}</span><template v-else>0</template></td>
@@ -366,7 +390,7 @@ const platTagBrief = (pl: Platform): TagBrief | null => {
     <td v-if="online" class="col-name qc-review-data">
       <div><span class="qc-cd-lb">评价数：</span><span class="qc-cd-v">{{ reviewBrief.total.toLocaleString() }}</span></div>
       <div><span class="qc-cd-lb">差评数：</span><span class="qc-cd-v"><span :class="reviewBrief.bad ? 'rate bad' : ''">{{ reviewBrief.bad }}</span></span></div>
-      <div><span class="qc-cd-lb">差评占比：</span><span class="qc-cd-v"><span class="rate" :class="afterRateCls(reviewBrief.rate)">{{ pct(reviewBrief.rate) }}</span></span></div>
+      <div><span class="qc-cd-lb">差评占比：</span><span class="qc-cd-v">{{ pct(reviewBrief.rate) }}</span></div>
     </td>
     <td>
       <div class="plat-chips">
@@ -473,7 +497,7 @@ const platTagBrief = (pl: Platform): TagBrief | null => {
         <span class="tag pick" title="暂无组别 / 运维归属，点击查看系列详情" @click="props.onDetail">无归属</span>
       </div>
     </td>
-    <td>
+    <td class="qc-op-sticky">
       <div class="qc-op-col">
         <a @click="props.onDetail">查看详情</a>
         <a @click="props.onTrend">趋势图</a>
@@ -485,7 +509,7 @@ const platTagBrief = (pl: Platform): TagBrief | null => {
     </td>
   </tr>
   <tr v-if="open" class="expand-row">
-    <td :colspan="online ? 10 : 13">
+    <td :colspan="online ? 11 : 13">
       <div class="qc-range-toggle qc-code-tabs">
         <button type="button" :class="codeTab === 'all' ? 'active' : ''" @click="codeTab = 'all'">全部</button>
         <button

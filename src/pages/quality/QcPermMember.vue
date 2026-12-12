@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /* ---------- 权限管理 · 成员管理：左部门树（钉钉组织架构）＋右成员表（筛选/批量/多岗位）。
-   账号来自钉钉组织架构，无独立账号管理；成员操作：添加成员 / 冻结·解冻 / 删除 / 更改岗位 / 变更部门 / 批量操作。 ---------- */
+   账号来自钉钉组织架构，无独立账号管理；成员操作：添加成员 / 冻结·解冻 / 删除 / 更改岗位 / 变更部门 / 批量操作。
+   一级部门固定为 运营/仓库/快递/快递/品质/客服 五个职能部门，名称内置不可重命名、不可删除（节点菜单「重命名」「删除部门」置灰）；
+   成员部门可经「变更部门」在五部门间移动，右表部门列与添加成员下拉同源。 ---------- */
 import { computed, ref, watch } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import Ellipsis from '../../components/Ellipsis.vue';
@@ -9,7 +11,7 @@ import MultiSelect from '../../components/MultiSelect.vue';
 import { pushToast } from '../../components/toast';
 import '../knowledge/Knowledge.css';
 import {
-  depts, deptPath, members, posts, postName, postOf, TYPE_COLOR,
+  depts, deptPath, members, posts, postName, postOf, postAvailableIn, postsOfDept, TYPE_COLOR,
   type PermDept, type PermMember, type PostType,
 } from './qcPermData';
 
@@ -49,7 +51,10 @@ const deptModalTitle = computed(() => {
 });
 const openAddRoot = () => { deptModal.value = { mode: 'root', target: null, name: '' }; };
 const openAddSub = (d: PermDept) => { deptModal.value = { mode: 'sub', target: d, name: '' }; };
-const openRename = (d: PermDept) => { deptModal.value = { mode: 'rename', target: d, name: d.name }; };
+const openRename = (d: PermDept) => {
+  if (d.parentId === null) return pushToast('一级部门名称不可修改');
+  deptModal.value = { mode: 'rename', target: d, name: d.name };
+};
 const submitDeptModal = () => {
   const m = deptModal.value;
   if (!m) return;
@@ -86,8 +91,10 @@ const menuRemove = () => {
   const d = menuDept.value;
   closeMenu();
   if (!d) return;
+  if (d.builtin) return pushToast('默认部门不可删除');
   const ids = descIds(d.id);
   if (members.some((m) => ids.includes(m.deptId))) return pushToast('该部门下仍有成员，请先变更成员部门');
+  if (posts.some((p) => p.deptIds.some((id) => ids.includes(id)))) return pushToast('该部门下仍定有岗位，请先调整岗位适用部门');
   if (ids.length > 1 && !window.confirm('该部门含子部门，将一并删除，是否继续？')) return;
   for (const id of ids) { const i = depts.findIndex((x) => x.id === id); if (i >= 0) depts.splice(i, 1); }
   if (ids.includes(selDept.value)) selDept.value = 'all';
@@ -144,14 +151,24 @@ const now = () => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
-const POST_OPTS = computed(() => posts.map((p) => p.name));
-const DEPT_OPTS = computed(() => depts.map((d) => deptPath(d.id)));
-const deptIdOfPath = (path: string) => depts.find((d) => deptPath(d.id) === path)?.id ?? '';
-const postIdsOfNames = (names: string[]) => names.map((n) => posts.find((p) => p.name === n)?.id ?? '').filter(Boolean);
+const POST_TYPES = Object.keys(TYPE_COLOR) as PostType[];
 
 /* 添加成员 */
 const addOpen = ref(false);
 const addForm = ref<{ name: string; dept: string; posts: string[] }>({ name: '', dept: '', posts: [] });
+const DEPT_OPTS = computed(() => depts.map((d) => deptPath(d.id)));
+const deptIdOfPath = (path: string) => depts.find((d) => deptPath(d.id) === path)?.id ?? '';
+const postIdsOfNames = (names: string[]) => names.map((n) => posts.find((p) => p.name === n)?.id ?? '').filter(Boolean);
+/* 岗位定在部门下：抽屉只列所选部门（含子部门继承）＋全局岗位；未选部门时岗位禁用；换部门清理不在新部门岗位集内的已选 */
+const addPostOpts = computed(() => {
+  const id = deptIdOfPath(addForm.value.dept);
+  return id ? postsOfDept(id).map((p) => p.name) : [];
+});
+const onAddDeptChange = (v: string) => {
+  addForm.value.dept = v;
+  const opts = addPostOpts.value;
+  addForm.value.posts = addForm.value.posts.filter((n) => opts.includes(n));
+};
 const openAdd = () => {
   addForm.value = { name: '', dept: selDept.value === 'all' ? '' : deptPath(selDept.value), posts: [] };
   addOpen.value = true;
@@ -167,12 +184,11 @@ const submitAdd = () => {
 };
 
 /* 更改岗位：居中弹窗，岗位类型→岗位两级级联多选 */
-const POST_TYPES = Object.keys(TYPE_COLOR) as PostType[];
 const editTarget = ref<PermMember | null>(null);
 const editMode = ref<'posts' | 'dept' | null>(null);
 const editPostIds = ref<string[]>([]);
 const activeType = ref<PostType>('运营');
-const typePosts = computed(() => posts.filter((p) => p.type === activeType.value));
+const typePosts = computed(() => posts.filter((p) => p.type === activeType.value && editTarget.value && postAvailableIn(p, editTarget.value.deptId)));
 const selCountOfType = (t: PostType) => editPostIds.value.filter((id) => postOf(id)?.type === t).length;
 const togglePost = (id: string) => {
   const i = editPostIds.value.indexOf(id);
@@ -222,8 +238,12 @@ const submitDeptPicker = () => {
   const p = deptPicker.value;
   if (!m || !p) return;
   if (!p.selId) return pushToast('请选择部门');
+  const keep = m.posts.filter((pid) => { const pp = postOf(pid); return !!pp && postAvailableIn(pp, p.selId); });
+  if (!keep.length) return pushToast('目标部门下无该成员可用岗位，请先更改岗位');
+  const dropped = m.posts.length - keep.length;
   m.deptId = p.selId;
-  pushToast(`「${m.name}」部门已变更`);
+  m.posts = keep;
+  pushToast(`「${m.name}」部门已变更${dropped ? `，同步移除 ${dropped} 个新部门未定岗位` : ''}`);
   closeDeptPicker();
 };
 
@@ -278,15 +298,17 @@ const removeMember = (m: PermMember) => {
         <div class="qc-perm-dmenumask" @click="closeMenu" />
         <div class="qc-perm-dmenu" :style="{ top: `${menuPos.top}px`, left: `${menuPos.left}px` }">
           <a @click="menuAddSub">添加下级部门</a>
-          <a @click="menuRename">重命名</a>
-          <a class="danger" @click="menuRemove">删除部门</a>
+          <a v-if="menuDept && menuDept.parentId !== null" @click="menuRename">重命名</a>
+          <a v-else class="disabled" title="一级部门名称不可修改">重命名</a>
+          <a v-if="menuDept && !menuDept.builtin" class="danger" @click="menuRemove">删除部门</a>
+          <a v-else class="disabled" title="默认部门不可删除">删除部门</a>
         </div>
       </template>
     </Teleport>
 
     <!-- 右：成员表 -->
     <section class="qc-perm-memmain">
-      <!-- 筛选行 -->
+      <!-- 筛选＋动作单行：左筛选、右动作 -->
       <div class="qc-perm-filter">
         <BubbleSelect class-name="sg-select qc-perm-fstatus" :options="STATUS_OPTS" :value="selStatus || '账号状态'" @change="(v: string) => (selStatus = v)" />
         <div class="qc-perm-fkw">
@@ -300,25 +322,22 @@ const removeMember = (m: PermMember) => {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18l-7 8v6l-4 2v-8z" /></svg>
           清除条件
         </button>
-        <span class="qc-perm-fcount">共 {{ rows.length }} 人</span>
-      </div>
-
-      <!-- 动作行 -->
-      <div class="qc-perm-actrow">
-        <button type="button" class="sg-btn primary" @click="openAdd">添加成员</button>
-        <button type="button" class="sg-btn" :disabled="!checked.length" @click="bulkDelete">删除成员</button>
-        <div class="qc-perm-bulkwrap">
-          <button type="button" class="sg-btn" @click="bulkOpen = !bulkOpen">
-            批量操作
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6" /></svg>
-          </button>
-          <template v-if="bulkOpen">
-            <div class="qc-perm-bulkmask" @click="bulkOpen = false" />
-            <div class="qc-perm-bulkmenu">
-              <a @click="bulkFreeze('冻结')">批量冻结</a>
-              <a @click="bulkFreeze('正常')">批量解冻</a>
-            </div>
-          </template>
+        <div class="qc-perm-acts">
+          <button type="button" class="sg-btn primary" @click="openAdd">添加成员</button>
+          <button type="button" class="sg-btn" :disabled="!checked.length" @click="bulkDelete">删除成员</button>
+          <div class="qc-perm-bulkwrap">
+            <button type="button" class="sg-btn" @click="bulkOpen = !bulkOpen">
+              批量操作
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6" /></svg>
+            </button>
+            <template v-if="bulkOpen">
+              <div class="qc-perm-bulkmask" @click="bulkOpen = false" />
+              <div class="qc-perm-bulkmenu">
+                <a @click="bulkFreeze('冻结')">批量冻结</a>
+                <a @click="bulkFreeze('正常')">批量解冻</a>
+              </div>
+            </template>
+          </div>
         </div>
       </div>
 
@@ -371,6 +390,7 @@ const removeMember = (m: PermMember) => {
           </tbody>
         </table>
       </div>
+      <div class="qc-perm-foot">共 {{ rows.length }} 人</div>
     </section>
 
     <!-- 添加成员 -->
@@ -390,12 +410,12 @@ const removeMember = (m: PermMember) => {
           </div>
           <div class="sg-field">
             <label>所属部门<span class="qc-au-req">*</span></label>
-            <BubbleSelect class-name="sg-select" :options="DEPT_OPTS" :value="addForm.dept || '请选择部门'" @change="(v: string) => (addForm.dept = v)" />
+            <BubbleSelect class-name="sg-select" :options="DEPT_OPTS" :value="addForm.dept || '请选择部门'" @change="onAddDeptChange" />
           </div>
           <div class="sg-field">
             <label>岗位（可多选）<span class="qc-au-req">*</span></label>
-            <MultiSelect class-name="sg-select" :value="addForm.posts" :options="POST_OPTS" placeholder="请选择岗位（可多选）" @change="(v: string[]) => (addForm.posts = v)" />
-            <span class="qc-perm-hint">账号来自钉钉组织架构，一个成员可同时拥有多个岗位，权限取并集</span>
+            <MultiSelect class-name="sg-select" :value="addForm.posts" :options="addPostOpts" :disabled="!addForm.dept" :placeholder="addForm.dept ? '请选择岗位（可多选）' : '请先选择所属部门'" @change="(v: string[]) => (addForm.posts = v)" />
+            <span class="qc-perm-hint">账号来自钉钉组织架构，一个成员可同时拥有多个岗位，权限取并集；岗位仅列所选部门下定的岗位（子部门继承上级）与全局岗位</span>
           </div>
         </div>
         <div class="drawer-foot">
@@ -408,7 +428,7 @@ const removeMember = (m: PermMember) => {
     <!-- 更改岗位：居中弹窗，类型→岗位两级级联多选 -->
     <Modal
       v-if="editMode === 'posts' && editTarget" size="lg"
-      :title="`更改岗位 · ${editTarget.name}`" sub="先选择岗位类型，再勾选该类型下的岗位，可跨类型多选"
+      :title="`更改岗位 · ${editTarget.name}`" sub="岗位仅列成员所在部门下定的岗位（含继承）与全局岗位，可跨类型多选"
       @close="closeEditPosts"
     >
       <div class="qc-perm-ppick">
@@ -429,6 +449,7 @@ const removeMember = (m: PermMember) => {
             <span v-if="p.level" class="qc-perm-plevel">{{ p.level }}</span>
             <span v-if="p.builtin" class="qc-perm-plevel">内置</span>
           </label>
+          <div v-if="!typePosts.length" class="qc-perm-pempty">当前部门下无该类型岗位</div>
         </div>
       </div>
       <div class="qc-perm-psel">
@@ -566,6 +587,8 @@ const removeMember = (m: PermMember) => {
 .qc-perm-dmenu a { display: block; padding: 7px 10px; border-radius: 6px; font-size: 13px; color: var(--color-text-1); cursor: pointer; white-space: nowrap; }
 .qc-perm-dmenu a:hover { background: #f5f7fa; }
 .qc-perm-dmenu a.danger { color: #e5484d; }
+.qc-perm-dmenu a.disabled { color: #b6bcc9; cursor: not-allowed; }
+.qc-perm-dmenu a.disabled:hover { background: none; }
 
 /* 右：成员主区 */
 .qc-perm-memmain { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 14px 16px 16px; background: #fff; border: 1px solid #eef1f6; border-radius: 12px; }
@@ -577,15 +600,15 @@ const removeMember = (m: PermMember) => {
 .qc-perm-tblwrap thead th { position: sticky; top: 0; z-index: 1; }
 .qc-perm-memtbl thead th:first-child { border-top-left-radius: 9px; }
 .qc-perm-memtbl thead th:last-child { border-top-right-radius: 9px; }
-.qc-perm-filter { display: flex; align-items: center; gap: 10px; }
+.qc-perm-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .qc-perm-filter :deep(.qc-perm-fstatus) { width: 150px; }
 .qc-perm-fkw { position: relative; width: 200px; }
 .qc-perm-fkw .sg-input { width: 100%; padding-right: 30px; }
 .qc-perm-fclear { display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; height: 32px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 13px; color: var(--color-text-2); }
 .qc-perm-fclear:hover { color: var(--color-primary); background: #f5f7fa; }
-.qc-perm-fcount { margin-left: auto; font-size: 12px; color: #8b92a1; }
+.qc-perm-acts { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.qc-perm-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f2f4f8; font-size: 12px; color: #8b92a1; }
 
-.qc-perm-actrow { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 12px 0; }
 .qc-perm-bulkwrap { position: relative; }
 .qc-perm-bulkwrap .sg-btn { display: inline-flex; align-items: center; gap: 5px; }
 .qc-perm-bulkmask { position: fixed; inset: 0; z-index: 40; }
@@ -670,6 +693,7 @@ const removeMember = (m: PermMember) => {
 .qc-perm-prow input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--color-primary); cursor: pointer; }
 .qc-perm-pname { font-size: 13px; color: var(--color-text-1); }
 .qc-perm-prow.on .qc-perm-pname { color: var(--color-primary); font-weight: 500; }
+.qc-perm-pempty { padding: 28px 0; text-align: center; font-size: 12px; color: #8b92a1; }
 .qc-perm-plevel { font-size: 11px; color: #8b92a1; background: #f2f4f8; border-radius: 5px; padding: 1px 6px; }
 .qc-perm-psel { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; }
 .qc-perm-psellabel { flex: none; padding-top: 3px; font-size: 13px; color: var(--color-text-2); }

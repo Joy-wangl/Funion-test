@@ -181,6 +181,45 @@ export const saveAuditGate = (p: AuditPlat, gate: AuditGate, scope: AuditScope =
   localStorage.setItem(auditWeightsKeyOf(p, scope), JSON.stringify(obj));
 };
 
+/* ---------- 系列编码分·平台权重层（高于维度权重一级）：系列总分 = Σ 平台权重 × 平台分 ----------
+   平台分复用各平台「维度权重 × 维度分」口径；不出分平台（无数据/未过出分门槛）权重平均分配给其他出分平台，全平台不出分则系列不出分。 */
+export const SERIES_PLAT_WEIGHTS_KEY = 'funion:auditWeights:series:platforms';
+export const DEFAULT_SERIES_PLAT_WEIGHTS: Record<AuditPlat, number> = { 淘宝: 20, 抖音: 20, 视频号: 20, 快手: 20, 拼多多: 20 };
+export const loadSeriesPlatWeights = (): Record<AuditPlat, number> => {
+  const base = { ...DEFAULT_SERIES_PLAT_WEIGHTS };
+  try {
+    const raw = localStorage.getItem(SERIES_PLAT_WEIGHTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<AuditPlat, number>>;
+      for (const p of AUDIT_PLATS) {
+        const v = parsed[p];
+        if (typeof v === 'number' && Number.isFinite(v)) base[p] = Math.max(0, Math.min(100, Math.round(v)));
+      }
+    }
+  } catch { /* 损坏回退预设 */ }
+  return base;
+};
+export const saveSeriesPlatWeights = (w: Record<AuditPlat, number>): void => {
+  localStorage.setItem(SERIES_PLAT_WEIGHTS_KEY, JSON.stringify(w));
+};
+export interface SeriesPlatEntry { plat: AuditPlat; /** null = 不出分 */ score: number | null }
+export const aggregateSeriesScore = (
+  weights: Record<AuditPlat, number>,
+  entries: SeriesPlatEntry[],
+): { total: number | null; effective: Record<AuditPlat, number>; share: number } => {
+  const effective = Object.fromEntries(AUDIT_PLATS.map((p) => [p, 0])) as Record<AuditPlat, number>;
+  const scoring = entries.filter((e) => e.score != null);
+  if (!scoring.length) return { total: null, effective, share: 0 };
+  const nonSum = entries.filter((e) => e.score == null).reduce((a, e) => a + (weights[e.plat] ?? 0), 0);
+  const share = nonSum / scoring.length;
+  let acc = 0;
+  for (const e of scoring) {
+    effective[e.plat] = (weights[e.plat] ?? 0) + share;
+    acc += effective[e.plat] * (e.score as number);
+  }
+  return { total: Math.round((acc / 100) * 10) / 10, effective, share };
+};
+
 /* ---------- 对标平台指标提示（分平台文案） ----------
    同一内部指标在不同平台对标的官方考核项名称/口径不一致，故按平台各存一份提示文案。
    依据各平台体验分考核机制调研（见 PLATFORM_RULES 与文末来源）：

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/* ---------- 问题趋势：多系列平滑面积图 + 订单量对照曲线（右轴） + 底部图例 ---------- */
+/* ---------- 问题趋势：多系列平滑面积图 + 订单量对照曲线（右轴） + 可选柱状序列（右%轴） + 底部图例 ---------- */
 import { computed, ref } from 'vue';
 
 const props = defineProps<{
@@ -7,6 +7,8 @@ const props = defineProps<{
   series: { type: string; color: string; points: number[]; dash?: boolean }[];
   /** 订单量对照序列（与 labels 对齐，右轴刻度） */
   orders?: number[];
+  /** 柱状序列（与 labels 对齐，右侧固定 0-100% 轴；如打标率），垫在折线下 */
+  bars?: { name: string; color: string; points: number[] };
   /** 绘图区高度（viewBox 高，宽度占满时按比例缩放），默认 300 */
   height?: number;
   /** 无面积填充的纯折线（多序列叠放时半透明填充会叠成灰泥），默认带填充 */
@@ -17,6 +19,7 @@ const props = defineProps<{
 
 const hidden = ref<Set<string>>(new Set());
 const hideOrders = ref(false);
+const hideBars = ref(false);
 /* 悬浮取值：竖线 + 取值点 + 多行气泡（与趋势图弹层 MetricTrendChart 同交互） */
 const hover = ref<{ i: number; px: number; py: number } | null>(null);
 const wrapRef = ref<HTMLDivElement | null>(null);
@@ -35,11 +38,16 @@ const B = 34;
 const n = computed(() => props.labels.length);
 const visible = computed(() => props.series.filter((s) => !hidden.value.has(s.type)));
 const showOrders = computed(() => !!props.orders && !hideOrders.value);
+const showBars = computed(() => !!props.bars && !hideBars.value);
 const yMax = computed(() => niceMax(Math.max(...visible.value.flatMap((s) => s.points), 1) * 1.05, props.fine));
 const oMax = computed(() => (showOrders.value && props.orders ? niceMax(Math.max(...props.orders, 1) * 1.05) : 0));
 const x = (i: number) => L + (i * (W - L - R)) / Math.max(n.value - 1, 1);
 const y = (v: number) => T + (1 - v / yMax.value) * (H.value - T - B);
 const yO = (v: number) => T + (1 - v / oMax.value) * (H.value - T - B);
+/* 柱状右轴固定 0-100%（打标率量纲），柱宽随日密度自适应 */
+const yB = (v: number) => T + (1 - Math.max(0, Math.min(100, v)) / 100) * (H.value - T - B);
+const barTicks = [0, 25, 50, 75, 100];
+const bw = computed(() => Math.max(3, ((W - L - R) / Math.max(n.value, 1)) * 0.46));
 const ticks = computed(() => [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * yMax.value)));
 const oTicks = computed(() => [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * oMax.value)));
 const step = computed(() => Math.max(1, Math.ceil(n.value / 7)));
@@ -54,12 +62,13 @@ const onMove = (e: MouseEvent) => {
   hover.value = { i, px: (x(i) / W) * rect.width, py: Math.max(8, Math.min(e.clientY - wr.top, wr.height - 8)) };
 };
 const wrapW = () => wrapRef.value?.clientWidth ?? 800;
-/* 气泡行：订单量（右轴）在前，问题类型按图例序 */
+/* 气泡行：订单量（右轴）在前，问题类型按图例序，打标率（右%轴）在后 */
 const tipRows = computed(() => {
   if (hover.value == null) return [];
   const i = hover.value.i;
-  const rows = visible.value.map((s) => ({ color: s.color, name: s.type, value: s.points[i] }));
+  const rows: { color: string; name: string; value: number; suffix?: string }[] = visible.value.map((s) => ({ color: s.color, name: s.type, value: s.points[i] }));
   if (showOrders.value && props.orders) rows.unshift({ color: '#232b3a', name: '订单量', value: props.orders[i] });
+  if (showBars.value && props.bars) rows.push({ color: props.bars.color, name: props.bars.name, value: props.bars.points[i], suffix: '%' });
   return rows;
 });
 
@@ -97,6 +106,23 @@ function niceMax(v: number, fine?: boolean): number {
         <line :x1="L" :x2="W - R" :y1="y(t)" :y2="y(t)" stroke="#edf0f5" stroke-dasharray="3 4" />
         <text :x="L - 8" :y="y(t) + 3" text-anchor="end" class="ax">{{ t }}</text>
       </g>
+      <!-- 打标率柱状：右侧固定 0-100% 轴，垫在折线下，悬浮列高亮 -->
+      <g v-if="showBars && bars">
+        <rect
+          v-for="(v, i) in bars.points"
+          :key="`bar-${i}`"
+          :x="x(i) - bw / 2"
+          :y="yB(v)"
+          :width="bw"
+          :height="Math.max(0, H - B - yB(v))"
+          rx="2"
+          :fill="bars.color"
+          :opacity="hover && hover.i === i ? 0.9 : 0.5"
+        />
+      </g>
+      <template v-if="showBars">
+        <text v-for="t in barTicks" :key="`b-${t}`" :x="W - R + 8" :y="yB(t) + 3" text-anchor="start" class="ax ax-right">{{ t }}%</text>
+      </template>
       <template v-if="showOrders">
         <text v-for="t in oTicks" :key="`o-${t}`" :x="W - R + 8" :y="yO(t) + 3" text-anchor="start" class="ax ax-right">{{ t }}</text>
         <path
@@ -155,7 +181,7 @@ function niceMax(v: number, fine?: boolean): number {
       <div v-for="r in tipRows" :key="r.name" class="mt-tip-line">
         <i :style="{ background: r.color }" />
         {{ r.name }}
-        <b>{{ r.value.toLocaleString() }}</b>
+        <b>{{ r.value.toLocaleString() }}{{ r.suffix || '' }}</b>
       </div>
     </div>
     <div class="trend-legend-bottom">
@@ -179,6 +205,16 @@ function niceMax(v: number, fine?: boolean): number {
       >
         <i :class="s.dash ? 'dash' : ''" :style="{ background: hidden.has(s.type) ? '#d5d9e0' : s.color }" />
         {{ s.type }}
+      </span>
+      <span
+        v-if="bars"
+        class="tl-item"
+        :class="{ off: hideBars }"
+        :title="hideBars ? `显示「${bars.name}」` : `隐藏「${bars.name}」`"
+        @click="hideBars = !hideBars"
+      >
+        <i :style="{ background: hideBars ? '#d5d9e0' : bars.color }" />
+        {{ bars.name }}（右轴）
       </span>
     </div>
   </div>

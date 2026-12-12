@@ -33,6 +33,14 @@
 .msel-text.ph {
   color: var(--color-text-3);
 }
+/* 禁用：前置条件未满足（如未选部门）整体降透明不可点，同 BubbleSelect 禁用语言 */
+.msel.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.msel.disabled .msel-trigger {
+  cursor: not-allowed;
+}
 .msel-arrow {
   flex: none;
   color: var(--color-text-3);

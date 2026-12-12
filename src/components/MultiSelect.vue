@@ -19,6 +19,8 @@ const props = defineProps<{
   allLabel?: string;
   /** 隐藏菜单头全选/清空（必选至少一项等批量操作无意义的枚举） */
   hideBatch?: boolean;
+  /** 禁用：触发器置灰不可点（前置条件未满足时，如未选部门先禁岗位） */
+  disabled?: boolean;
 }>();
 const emit = defineEmits<{ (e: 'change', value: string[]): void }>();
 
@@ -95,8 +97,8 @@ const toggleAll = () => emit('change', allChecked.value ? [] : [...props.options
 </script>
 
 <template>
-  <div ref="rootRef" class="msel" :class="[{ open }, className]">
-    <button type="button" class="msel-trigger" @click="open = !open">
+  <div ref="rootRef" class="msel" :class="[{ open, disabled }, className]">
+    <button type="button" class="msel-trigger" :disabled="disabled" @click="open = !open">
       <span class="msel-text" :class="{ ph: !label }">{{ label || placeholder || '请选择' }}</span>
       <svg class="msel-arrow" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
         <path d="M2.5 4.5 L6 8 L9.5 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />

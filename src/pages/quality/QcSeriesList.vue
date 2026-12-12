@@ -3,30 +3,49 @@ import { DEFAULT_CUSTOM_RANGE, type DateRange, type RangeKey } from './qcCenterD
 
 export type SortKey =
   | 'orders' | 'refundRate' | 'afterSales' | 'chatRiskHits'
-  | 'afterRate'
-  | 'chatTotal' | 'chatRisk' | 'chatRate'
+  | 'afterRate' | 'refundOrders'
+  | 'chatTotal' | 'chatAnalyzed' | 'chatCoverage' | 'chatRisk' | 'chatRate'
   | 'reviewTotal' | 'reviewBad' | 'reviewRate'
+  | 'score' | 'scoreQuality' | 'scoreLogistics' | 'scoreAfter' | 'scoreRefund' | 'scoreReview'
   | 'hitCount';
 
-/** 订单数据复合列可选排序指标（线上口径：订单 + 售后单 + 售后率，退款订单已下线不再提供） */
-export const ORDER_SORT_METRICS: { key: SortKey; label: string }[] = [
-  { key: 'orders', label: '订单量' },
-  { key: 'afterSales', label: '售后单数' },
-  { key: 'afterRate', label: '售后率' },
+/** 区间条件字段键（SeriesFilter 中字符串数值字段子集）：复合列条件浮层输入绑定用 */
+export type RangeField = { [K in keyof SeriesFilter]: string extends SeriesFilter[K] ? K : never }[keyof SeriesFilter];
+export type CondMetric = { key: SortKey; label: string; min: RangeField; max: RangeField; pct?: boolean };
+
+/** 系列评分复合列指标（总分＋五维子分，与行内展示同源）：排序＋区间条件共用 */
+export const SCORE_SORT_METRICS: CondMetric[] = [
+  { key: 'score', label: '系列评分', min: 'scoreMin', max: 'scoreMax' },
+  { key: 'scoreQuality', label: '品质', min: 'scoreQualityMin', max: 'scoreQualityMax' },
+  { key: 'scoreLogistics', label: '物流', min: 'scoreLogisticsMin', max: 'scoreLogisticsMax' },
+  { key: 'scoreAfter', label: '售后', min: 'scoreAfterMin', max: 'scoreAfterMax' },
+  { key: 'scoreRefund', label: '退款', min: 'scoreRefundMin', max: 'scoreRefundMax' },
+  { key: 'scoreReview', label: '差评', min: 'scoreReviewMin', max: 'scoreReviewMax' },
 ];
 
-/** 聊天数据复合列可选排序指标 */
-export const CHAT_SORT_METRICS: { key: SortKey; label: string }[] = [
-  { key: 'chatTotal', label: '会话总数' },
-  { key: 'chatRisk', label: '风险会话' },
-  { key: 'chatRate', label: '风险率' },
+/** 订单数据复合列指标（线上口径：订单总数/退款订单/售后单/退款率/售后率）；率类区间单位 % */
+export const ORDER_SORT_METRICS: CondMetric[] = [
+  { key: 'orders', label: '订单总数', min: 'ordersMin', max: 'ordersMax' },
+  { key: 'refundOrders', label: '退款订单', min: 'refundOrdersMin', max: 'refundOrdersMax' },
+  { key: 'afterSales', label: '售后单', min: 'afterSalesMin', max: 'afterSalesMax' },
+  { key: 'refundRate', label: '退款率', min: 'rateMin', max: 'rateMax', pct: true },
+  { key: 'afterRate', label: '售后率', min: 'asMin', max: 'asMax', pct: true },
 ];
 
-/** 评价数据复合列可选排序指标 */
-export const REVIEW_SORT_METRICS: { key: SortKey; label: string }[] = [
-  { key: 'reviewTotal', label: '评价数' },
-  { key: 'reviewBad', label: '差评数' },
-  { key: 'reviewRate', label: '差评占比' },
+/** 聊天数据复合列指标；覆盖率/风险率区间单位 % */
+export const CHAT_SORT_METRICS: CondMetric[] = [
+  { key: 'chatTotal', label: '会话总数', min: 'chatTotalMin', max: 'chatTotalMax' },
+  { key: 'chatAnalyzed', label: '已分析会话', min: 'chatAnalyzedMin', max: 'chatAnalyzedMax' },
+  { key: 'chatCoverage', label: '分析覆盖率', min: 'chatCoverageMin', max: 'chatCoverageMax', pct: true },
+  { key: 'chatRisk', label: '风险会话', min: 'chatRiskMin', max: 'chatRiskMax' },
+  { key: 'chatRate', label: '风险率', min: 'crMin', max: 'crMax', pct: true },
+];
+
+/** 评价数据复合列指标；差评占比区间单位 % */
+export const REVIEW_SORT_METRICS: CondMetric[] = [
+  { key: 'reviewTotal', label: '评价数', min: 'reviewTotalMin', max: 'reviewTotalMax' },
+  { key: 'reviewBad', label: '差评数', min: 'reviewBadMin', max: 'reviewBadMax' },
+  { key: 'reviewRate', label: '差评占比', min: 'reviewRateMin', max: 'reviewRateMax', pct: true },
 ];
 
 /** 系列编码列表筛选条件（草稿/生效分离，与任务中心等模块交互一致）；标签四维与品控 2.0 编码标签同源 */
@@ -64,6 +83,37 @@ export type SeriesFilter = {
   asMax: string;
   crMin: string;
   crMax: string;
+  /** 线上壳：复合列条件浮层区间（空串 = 不限）；率/占比/覆盖率单位 %，评分单位分 */
+  refundOrdersMin: string;
+  refundOrdersMax: string;
+  afterSalesMin: string;
+  afterSalesMax: string;
+  chatTotalMin: string;
+  chatTotalMax: string;
+  chatAnalyzedMin: string;
+  chatAnalyzedMax: string;
+  chatCoverageMin: string;
+  chatCoverageMax: string;
+  chatRiskMin: string;
+  chatRiskMax: string;
+  reviewTotalMin: string;
+  reviewTotalMax: string;
+  reviewBadMin: string;
+  reviewBadMax: string;
+  reviewRateMin: string;
+  reviewRateMax: string;
+  scoreMin: string;
+  scoreMax: string;
+  scoreQualityMin: string;
+  scoreQualityMax: string;
+  scoreLogisticsMin: string;
+  scoreLogisticsMax: string;
+  scoreAfterMin: string;
+  scoreAfterMax: string;
+  scoreRefundMin: string;
+  scoreRefundMax: string;
+  scoreReviewMin: string;
+  scoreReviewMax: string;
 };
 
 export const DEFAULT_SERIES_FILTER: SeriesFilter = {
@@ -92,12 +142,42 @@ export const DEFAULT_SERIES_FILTER: SeriesFilter = {
   asMax: '',
   crMin: '',
   crMax: '',
+  refundOrdersMin: '',
+  refundOrdersMax: '',
+  afterSalesMin: '',
+  afterSalesMax: '',
+  chatTotalMin: '',
+  chatTotalMax: '',
+  chatAnalyzedMin: '',
+  chatAnalyzedMax: '',
+  chatCoverageMin: '',
+  chatCoverageMax: '',
+  chatRiskMin: '',
+  chatRiskMax: '',
+  reviewTotalMin: '',
+  reviewTotalMax: '',
+  reviewBadMin: '',
+  reviewBadMax: '',
+  reviewRateMin: '',
+  reviewRateMax: '',
+  scoreMin: '',
+  scoreMax: '',
+  scoreQualityMin: '',
+  scoreQualityMax: '',
+  scoreLogisticsMin: '',
+  scoreLogisticsMax: '',
+  scoreAfterMin: '',
+  scoreAfterMax: '',
+  scoreRefundMin: '',
+  scoreRefundMax: '',
+  scoreReviewMin: '',
+  scoreReviewMax: '',
 };
 </script>
 
 <script setup lang="ts">
 /* ---------- 系列编码列表 ---------- */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   PROBLEM_DEPT,
   QC_DEPTS,
@@ -130,6 +210,8 @@ const props = defineProps<{
   /** 复合列气泡清除排序：恢复默认顺序 */
   onClearSort: () => void;
   draft: SeriesFilter;
+  /** 已生效筛选：复合列头区间计数徽章口径 */
+  applied: SeriesFilter;
   onDraft: (patch: Partial<SeriesFilter>) => void;
   onQuery: () => void;
   onReset: () => void;
@@ -169,6 +251,10 @@ const sortState = (key: SortKey | null): 'none' | 'desc' | 'asc' =>
   !key || props.sortKey !== key ? 'none' : props.sortDesc ? 'desc' : 'asc';
 
 /* 复合列当前排序指标：未排序或排序键不属于本列时为 null（列头图标灰双箭、气泡无选中项） */
+const scoreMetric = computed<SortKey | null>(() => {
+  const k = props.sortKey;
+  return k && SCORE_SORT_METRICS.some((m) => m.key === k) ? k : null;
+});
 const orderMetric = computed<SortKey | null>(() => {
   const k = props.sortKey;
   return k && ORDER_SORT_METRICS.some((m) => m.key === k) ? k : null;
@@ -182,18 +268,47 @@ const reviewMetric = computed<SortKey | null>(() => {
   return k && REVIEW_SORT_METRICS.some((m) => m.key === k) ? k : null;
 });
 /* 复合列头点击出指标气泡：再点列头或点外部收起，选定后隐藏；同指标再选＝切换升降序 */
-const openPick = ref<'order' | 'chat' | 'review' | null>(null);
+const openPick = ref<'score' | 'order' | 'chat' | 'review' | null>(null);
 const onPickDoc = (e: MouseEvent) => {
   if (openPick.value && !(e.target as Element).closest('.qc-pick-th')) openPick.value = null;
 };
 onMounted(() => document.addEventListener('mousedown', onPickDoc));
 onBeforeUnmount(() => document.removeEventListener('mousedown', onPickDoc));
-const onPickMetric = (k: string) => { props.onToggleSort(k as SortKey); openPick.value = null; };
-/* 气泡内升降序分段：对本列当前指标直接指定方向；再点已选中方向＝清除排序恢复默认顺序 */
+/* 操作列右固定：左投影仅在「可横滚且未到右端」时亮起；滚动/resize/数据变化后重算 */
+const bodyRef = ref<HTMLElement | null>(null);
+const opFloat = ref(false);
+const syncOpFloat = () => {
+  const el = bodyRef.value;
+  opFloat.value = !!el && el.scrollWidth > el.clientWidth + 1 && el.scrollLeft < el.scrollWidth - el.clientWidth - 1;
+};
+onMounted(() => {
+  bodyRef.value?.addEventListener('scroll', syncOpFloat);
+  window.addEventListener('resize', syncOpFloat);
+  syncOpFloat();
+});
+onBeforeUnmount(() => {
+  bodyRef.value?.removeEventListener('scroll', syncOpFloat);
+  window.removeEventListener('resize', syncOpFloat);
+});
+watch(() => props.series, () => nextTick(syncOpFloat));
+/* 气泡内升降序分段：对本列当前指标直接指定方向；再点已选中方向＝清除排序恢复默认顺序；条件浮层内点排序不收起 */
 const onPickDir = (k: SortKey, desc: boolean) => {
   if (props.sortKey === k && props.sortDesc === desc) props.onClearSort();
   else props.onSetSort(k, desc);
-  openPick.value = null;
+};
+
+/* 复合列查询条件浮层（图二样式）：区间输入走草稿，应用区间＝提交查询并收起；清除区间＝清空本列区间并立即提交 */
+const COND_COLS = { score: SCORE_SORT_METRICS, order: ORDER_SORT_METRICS, chat: CHAT_SORT_METRICS, review: REVIEW_SORT_METRICS };
+type CondCol = keyof typeof COND_COLS;
+const colRangeActive = (c: CondCol, f: SeriesFilter) => COND_COLS[c].some((m) => f[m.min] !== '' || f[m.max] !== '');
+const condBadge = (c: CondCol) => COND_COLS[c].filter((m) => props.applied[m.min] !== '' || props.applied[m.max] !== '').length;
+const onCondInput = (m: CondMetric, field: 'min' | 'max', v: string) => props.onDraft({ [m[field]]: v } as Partial<SeriesFilter>);
+const applyCond = () => { props.onQuery(); openPick.value = null; };
+const clearCond = (c: CondCol) => {
+  const patch: Partial<SeriesFilter> = {};
+  for (const m of COND_COLS[c]) { patch[m.min] = ''; patch[m.max] = ''; }
+  props.onDraft(patch);
+  props.onQuery();
 };
 
 /* 问题涉及部门联动（线上壳）：问题类型穿梭左列仅列该部门负责类型，行命中类型/部门列按该部门收敛 */
@@ -420,27 +535,53 @@ watch(page, (v) => { jumpVal.value = String(v); });
       </div>
     </div>
   </div>
-  <div class="qc-body">
-    <table class="table qc-wide" :class="{ 'is-loading': props.loading }">
+  <div ref="bodyRef" class="qc-body">
+    <table class="table qc-wide" :class="{ 'is-loading': props.loading, 'qc-online-wide': online, 'qc-op-float': online && opFloat }">
       <thead>
         <tr>
           <th style="width: 40px" />
           <th style="width: 140px">系列编码</th>
           <template v-if="online">
-            <SortTh class="qc-pick-th" label="订单数据" width="190px" :state="sortState(orderMetric)" @sort="openPick = openPick === 'order' ? null : 'order'">
-              <span v-if="openPick === 'order'" class="qc-sort-pick-menu">
-                <span
-                  v-for="m in ORDER_SORT_METRICS" :key="m.key"
-                  class="qc-sort-pick-opt" :class="{ active: m.key === orderMetric }"
-                  @click.stop="onPickMetric(m.key)"
-                >
-                  {{ m.label }}
+            <SortTh class="qc-pick-th" :class="{ open: openPick === 'score' }" single label="系列评分" width="160px" :state="sortState(scoreMetric)" @sort="openPick = openPick === 'score' ? null : 'score'">
+              <i v-if="condBadge('score')" class="qc-cond-badge">{{ condBadge('score') }}</i>
+              <span v-if="openPick === 'score'" class="qc-cond-menu" @click.stop>
+                <span v-for="m in SCORE_SORT_METRICS" :key="m.key" class="qc-cond-row">
+                  <i class="qc-cond-lb">{{ m.label }}</i>
+                  <span class="qc-cond-range">
+                    <input class="qc-cond-input" placeholder="最小" :value="draft[m.min]" @input="onCondInput(m, 'min', ($event.target as HTMLInputElement).value)">
+                    <i>~</i>
+                    <input class="qc-cond-input" placeholder="最大" :value="draft[m.max]" @input="onCondInput(m, 'max', ($event.target as HTMLInputElement).value)">
+                  </span>
                   <span class="qc-sort-pick-dir">
-                    <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click.stop="onPickDir(m.key, false)">升序</span>
-                    <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click.stop="onPickDir(m.key, true)">降序</span>
+                    <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click="onPickDir(m.key, false)">升序</span>
+                    <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click="onPickDir(m.key, true)">降序</span>
                   </span>
                 </span>
-                <span v-if="sortState(orderMetric) !== 'none'" class="qc-sort-pick-clear" @click.stop="props.onClearSort(); openPick = null">清除排序</span>
+                <span class="qc-cond-foot">
+                  <span v-if="colRangeActive('score', draft)" class="qc-cond-clear" @click="clearCond('score')">清除区间</span>
+                  <span class="qc-cond-apply" @click="applyCond">应用区间</span>
+                </span>
+              </span>
+            </SortTh>
+            <SortTh class="qc-pick-th" :class="{ open: openPick === 'order' }" single label="订单数据" width="190px" :state="sortState(orderMetric)" @sort="openPick = openPick === 'order' ? null : 'order'">
+              <i v-if="condBadge('order')" class="qc-cond-badge">{{ condBadge('order') }}</i>
+              <span v-if="openPick === 'order'" class="qc-cond-menu" @click.stop>
+                <span v-for="m in ORDER_SORT_METRICS" :key="m.key" class="qc-cond-row">
+                  <i class="qc-cond-lb">{{ m.label }}</i>
+                  <span class="qc-cond-range">
+                    <input class="qc-cond-input" placeholder="最小" :value="draft[m.min]" @input="onCondInput(m, 'min', ($event.target as HTMLInputElement).value)">
+                    <i>~</i>
+                    <input class="qc-cond-input" placeholder="最大" :value="draft[m.max]" @input="onCondInput(m, 'max', ($event.target as HTMLInputElement).value)">
+                  </span>
+                  <span class="qc-sort-pick-dir">
+                    <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click="onPickDir(m.key, false)">升序</span>
+                    <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click="onPickDir(m.key, true)">降序</span>
+                  </span>
+                </span>
+                <span class="qc-cond-foot">
+                  <span v-if="colRangeActive('order', draft)" class="qc-cond-clear" @click="clearCond('order')">清除区间</span>
+                  <span class="qc-cond-apply" @click="applyCond">应用区间</span>
+                </span>
               </span>
             </SortTh>
           </template>
@@ -449,51 +590,61 @@ watch(page, (v) => { jumpVal.value = String(v); });
             <SortTh label="退款率" width="90px" :state="sortState('refundRate')" @sort="props.onToggleSort('refundRate')" />
             <SortTh label="售后单" width="90px" :state="sortState('afterSales')" @sort="props.onToggleSort('afterSales')" />
           </template>
-          <SortTh v-if="online" class="qc-pick-th" label="聊天数据" width="150px" :state="sortState(chatMetric)" @sort="openPick = openPick === 'chat' ? null : 'chat'">
-            <span v-if="openPick === 'chat'" class="qc-sort-pick-menu">
-              <span
-                v-for="m in CHAT_SORT_METRICS" :key="m.key"
-                class="qc-sort-pick-opt" :class="{ active: m.key === chatMetric }"
-                @click.stop="onPickMetric(m.key)"
-              >
-                {{ m.label }}
+          <SortTh v-if="online" class="qc-pick-th" :class="{ open: openPick === 'chat' }" single label="聊天数据" width="210px" :state="sortState(chatMetric)" @sort="openPick = openPick === 'chat' ? null : 'chat'">
+            <i v-if="condBadge('chat')" class="qc-cond-badge">{{ condBadge('chat') }}</i>
+            <span v-if="openPick === 'chat'" class="qc-cond-menu" @click.stop>
+              <span v-for="m in CHAT_SORT_METRICS" :key="m.key" class="qc-cond-row">
+                <i class="qc-cond-lb">{{ m.label }}</i>
+                <span class="qc-cond-range">
+                  <input class="qc-cond-input" placeholder="最小" :value="draft[m.min]" @input="onCondInput(m, 'min', ($event.target as HTMLInputElement).value)">
+                  <i>~</i>
+                  <input class="qc-cond-input" placeholder="最大" :value="draft[m.max]" @input="onCondInput(m, 'max', ($event.target as HTMLInputElement).value)">
+                </span>
                 <span class="qc-sort-pick-dir">
-                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click.stop="onPickDir(m.key, false)">升序</span>
-                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click.stop="onPickDir(m.key, true)">降序</span>
+                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click="onPickDir(m.key, false)">升序</span>
+                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click="onPickDir(m.key, true)">降序</span>
                 </span>
               </span>
-              <span v-if="sortState(chatMetric) !== 'none'" class="qc-sort-pick-clear" @click.stop="props.onClearSort(); openPick = null">清除排序</span>
+              <span class="qc-cond-foot">
+                <span v-if="colRangeActive('chat', draft)" class="qc-cond-clear" @click="clearCond('chat')">清除区间</span>
+                <span class="qc-cond-apply" @click="applyCond">应用区间</span>
+              </span>
             </span>
           </SortTh>
           <template v-else>
             <SortTh label="聊天风险" width="90px" :state="sortState('chatRiskHits')" @sort="props.onToggleSort('chatRiskHits')" />
             <th style="width: 110px">聊天风险率</th>
           </template>
-          <SortTh v-if="online" class="qc-pick-th" label="评价数据" width="150px" :state="sortState(reviewMetric)" @sort="openPick = openPick === 'review' ? null : 'review'">
-            <span v-if="openPick === 'review'" class="qc-sort-pick-menu">
-              <span
-                v-for="m in REVIEW_SORT_METRICS" :key="m.key"
-                class="qc-sort-pick-opt" :class="{ active: m.key === reviewMetric }"
-                @click.stop="onPickMetric(m.key)"
-              >
-                {{ m.label }}
+          <SortTh v-if="online" class="qc-pick-th" :class="{ open: openPick === 'review' }" single label="评价数据" width="150px" :state="sortState(reviewMetric)" @sort="openPick = openPick === 'review' ? null : 'review'">
+            <i v-if="condBadge('review')" class="qc-cond-badge">{{ condBadge('review') }}</i>
+            <span v-if="openPick === 'review'" class="qc-cond-menu" @click.stop>
+              <span v-for="m in REVIEW_SORT_METRICS" :key="m.key" class="qc-cond-row">
+                <i class="qc-cond-lb">{{ m.label }}</i>
+                <span class="qc-cond-range">
+                  <input class="qc-cond-input" placeholder="最小" :value="draft[m.min]" @input="onCondInput(m, 'min', ($event.target as HTMLInputElement).value)">
+                  <i>~</i>
+                  <input class="qc-cond-input" placeholder="最大" :value="draft[m.max]" @input="onCondInput(m, 'max', ($event.target as HTMLInputElement).value)">
+                </span>
                 <span class="qc-sort-pick-dir">
-                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click.stop="onPickDir(m.key, false)">升序</span>
-                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click.stop="onPickDir(m.key, true)">降序</span>
+                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'asc' }" @click="onPickDir(m.key, false)">升序</span>
+                  <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click="onPickDir(m.key, true)">降序</span>
                 </span>
               </span>
-              <span v-if="sortState(reviewMetric) !== 'none'" class="qc-sort-pick-clear" @click.stop="props.onClearSort(); openPick = null">清除排序</span>
+              <span class="qc-cond-foot">
+                <span v-if="colRangeActive('review', draft)" class="qc-cond-clear" @click="clearCond('review')">清除区间</span>
+                <span class="qc-cond-apply" @click="applyCond">应用区间</span>
+              </span>
             </span>
           </SortTh>
           <th style="width: 230px">上架平台</th>
           <!-- 线上壳命中问题类型可排序：数量＝当前问题来源下各行芯片计数合计（客服打标态即客服打标数量） -->
-          <SortTh v-if="online" label="命中问题类型" :state="sortState('hitCount')" @sort="props.onToggleSort('hitCount')" />
+          <SortTh v-if="online" label="命中问题类型" width="240px" :state="sortState('hitCount')" @sort="props.onToggleSort('hitCount')" />
           <th v-else>命中问题类型</th>
           <th v-if="!online" style="width: 90px">健康等级</th>
           <th v-if="!online" style="width: 180px">命中标签</th>
           <th style="width: 260px">问题涉及部门</th>
           <th v-if="online" style="width: 100px">运维归属</th>
-          <th style="width: 120px">操作</th>
+          <th class="qc-op-sticky" style="width: 120px">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -520,7 +671,7 @@ watch(page, (v) => { jumpVal.value = String(v); });
           />
         </template>
         <tr v-if="rows.length === 0 && !props.loading">
-          <td :colspan="online ? 10 : 13" style="text-align: center; color: var(--text-4); padding: 40px 0">无匹配系列</td>
+          <td :colspan="online ? 11 : 13" style="text-align: center; color: var(--text-4); padding: 40px 0">无匹配系列</td>
         </tr>
       </tbody>
     </table>

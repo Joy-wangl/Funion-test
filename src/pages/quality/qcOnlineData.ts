@@ -5,7 +5,7 @@
    - 看板为固定口径（不随时间范围变化）；监控列表首页与线上截图一致，其余页确定性生成
    ========================================================= */
 import { ref, shallowRef } from 'vue';
-import { RC_AGENTS } from '../reception/data';
+import { RC_AGENTS, RC_COMPANIES, RC_COMPANY_GROUPS } from '../reception/data';
 import { DATE_AXIS, PROBLEM_DEPT, QC_PLATFORMS, QC_PROBLEM_TYPES, type DateRange, type QcCenterCode, type QcCenterSeries, type QcPlatformStat, type RangeKey } from './qcCenterData';
 import { type ChatHit, type ChatMessage, type ChatSession, type Platform } from './data';
 
@@ -534,14 +534,17 @@ export const onlineSessionsOf = (s: QcCenterSeries): ChatSession[] => {
 };
 
 /** 聊天数据列口径：风险会话=命中会话数（与会话打包口径同源：每会话≤6次命中、至多12个），
-    会话总数按订单量确定性折算（不低于风险会话），风险率=风险会话/会话总数 */
-export const onlineChatBrief = (s: QcCenterSeries): { total: number; risk: number; rate: number } => {
+    会话总数按订单量确定性折算（不低于风险会话），风险率=风险会话/会话总数；
+    已分析会话按覆盖率确定性折算，覆盖率<5% 视为样本不足（行内琥珀芯片） */
+export const onlineChatBrief = (s: QcCenterSeries): { total: number; risk: number; rate: number; analyzed: number; coverage: number; insufficient: boolean } => {
   const risk = s.chatRiskHits > 0 && s.codes.length && s.platforms.length
     ? Math.max(1, Math.min(12, Math.ceil(s.chatRiskHits / 6)))
     : 0;
   const h = Number(s.seriesCode.slice(3)) || 0;
   const total = Math.max(risk, Math.round(s.orders * (0.0008 + ((h * 31) % 23) / 10000)));
-  return { total, risk, rate: total ? risk / total : 0 };
+  const analyzed = Math.max(1, Math.round(total * (0.001 + ((h * 17) % 120) / 1000)));
+  const coverage = total ? analyzed / total : 0;
+  return { total, risk, rate: total ? risk / total : 0, analyzed, coverage, insufficient: coverage < 0.05 };
 };
 
 /** 评价数据列口径：系列编码关联商品ID的评价；评价数按订单量确定性折算，
@@ -552,6 +555,25 @@ export const onlineReviewBrief = (s: QcCenterSeries): { total: number; bad: numb
   const bad = total ? Math.round(total * (0.01 + ((h * 53) % 50) / 1000)) : 0;
   return { total, bad, rate: total ? bad / total : 0 };
 };
+
+/** 系列评分列口径：五维子分按系列主键确定性派生，总分=子分加权和（品质30/物流20/售后20/退款15/差评15），
+    等级按总分分段（≥90优秀/≥70良好/≥60中等/其余待改进）；行内展示与排序取值同源 */
+export interface OnlineScore { total: number; grade: string; quality: number; logistics: number; after: number; refund: number; review: number }
+export const onlineScoreOf = (s: QcCenterSeries): OnlineScore => {
+  const h = Number(s.seriesCode.slice(3)) || 0;
+  const dim = (k: number) => Math.round((42 + ((h * k) % 53)) * 10) / 10;
+  const quality = dim(37);
+  const logistics = dim(53);
+  const after = dim(71);
+  const refund = dim(29);
+  const review = dim(43);
+  const total = Math.round((quality * 0.3 + logistics * 0.2 + after * 0.2 + refund * 0.15 + review * 0.15) * 10) / 10;
+  const grade = total >= 90 ? '优秀' : total >= 70 ? '良好' : total >= 60 ? '中等' : '待改进';
+  return { total, grade, quality, logistics, after, refund, review };
+};
+
+/** 退款订单列口径：按系列退款率反推单量，行内退款率=退款订单/订单总数（与筛选退款率区间同口径） */
+export const onlineRefundOrders = (s: QcCenterSeries): number => Math.round(s.orders * s.refundRate);
 
 /** 全屏弹窗修改命中类型后回写缓存（保持重开抽屉口径一致；消息证据随命中同步重建） */
 export const patchOnlineSession = (id: string, hits: ChatHit[]) => {
@@ -631,17 +653,19 @@ export interface OnlineAfterOrder {
   ptype: string;
   /** 关联问题类型小类（售后单场景按小类快速筛选） */
   psub?: string;
-  /** 客服处理打标（取值＝问题小类词表；仅有关联会话的售后单才有） */
+  /** 客服处理打标（取值＝问题小类词表；非静默单由接待客服打标，静默单承接打标率按公司·组别差异化） */
   csTag?: string;
-  /** 接待客服（仅有关联会话的售后单才有；静默无会话单为空） */
+  /** 接待客服（每通售后接待会话都有接待客服；静默＝买家发起售后但未发言，仍挂接待客服） */
   agent?: string;
-  /** 售后起因会话（存在时会话卡右侧展示关联售后） */
+  /** 售后起因会话（存在时会话卡右侧展示关联售后；静默会话买家未发言，无聊天记录本体） */
   sessionId?: string;
-  /** 静默售后：发起售后前未先咨询（无关联会话，或会话进入时间晚于售后发起时间） */
+  /** 静默售后：买家发起售后但未在会话中发言（仍有接待客服与打标）；非静默＝买家有发言 */
   silent: boolean;
+  /** 无需打标会话：非静默接待中按业务规则豁免打标的会话（计入接待会话数，但从非静默打标率分母排除） */
+  noNeedTag?: boolean;
 }
 export const AFTER_TYPES = ['退货退款/退款', '换货', '补发'];
-/** 售后原因分析数据来源：客服打标签（仅关联会话的售后单有）／AI 分析的售后原因（逐单命中问题类型）；
+/** 售后原因分析数据来源：客服打标签（非静默接待打标＋静默承接打标）／AI 分析的售后原因（逐单命中问题类型）；
     全部＝逐单去重（有客服标签取标签，否则取 AI 分析结果），故「全部」单量合计恒等于售后单量 */
 export type AfterSrc = '全部' | '客服标签' | '售后原因分析';
 export const AFTER_SRC_OPTS: AfterSrc[] = ['全部', '客服标签', '售后原因分析'];
@@ -682,6 +706,32 @@ const AFTER_REASONS: Record<string, string[]> = {
   ],
 };
 const afterOrderCache = new Map<string, OnlineAfterOrder[]>();
+/* ---------- 静默售后单承接归属与打标率（无会话单由承接公司主动打标；公司维度看板与售后列表同源） ----------
+   归属确定性：按单号哈希分公司（按公司规模加权 61/22/17，与会话量级一致）→ 组内均分；
+   打标率按公司·组别差异化（承接打标能力不同），故各公司/各组静默打标率互异、可横向比较，合计为加权混合。 */
+const afterHash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return h; };
+/** 静默单承接公司（按规模加权：宝妈 61% / 天猫 22% / 星辰 17%） */
+export const silentCompanyOf = (afterNo: string): string => {
+  const h = afterHash(`${afterNo}|sco`) % 100;
+  return h < 61 ? RC_COMPANIES[0] : h < 83 ? RC_COMPANIES[1] : RC_COMPANIES[2];
+};
+/** 静默单承接组别（公司内均分） */
+export const silentGroupOf = (afterNo: string, company: string): string => {
+  const gs = RC_COMPANY_GROUPS[company] ?? [];
+  return gs[afterHash(`${afterNo}|sgr`) % gs.length] ?? gs[0];
+};
+/* 各公司·组别静默承接打标率（与组别顺序对齐）：公司间/组间差异化，避免全表恒同 */
+const SILENT_TAG_RATE: Record<string, number[]> = {
+  [RC_COMPANIES[0]]: [0.46, 0.34, 0.63, 0.77],
+  [RC_COMPANIES[1]]: [0.41, 0.25],
+  [RC_COMPANIES[2]]: [0.56, 0.40],
+};
+const silentRateOf = (afterNo: string): number => {
+  const c = silentCompanyOf(afterNo);
+  const g = silentGroupOf(afterNo, c);
+  const rates = SILENT_TAG_RATE[c] ?? [0.4];
+  return rates[(RC_COMPANY_GROUPS[c] ?? []).indexOf(g)] ?? 0.4;
+};
 /** 逐单明细确定性生成（不缓存）：供售后列表页全量扫描，避免缓存全系列售后单撑爆内存 */
 const genAfterOrders = (series: QcCenterSeries): OnlineAfterOrder[] => {
   const total = series.afterSales;
@@ -737,17 +787,29 @@ const genAfterOrders = (series: QcCenterSeries): OnlineAfterOrder[] => {
     if (!o) return;
     o.sessionId = sess.id;
     o.orderNo = sess.orderId;
-    /* 接待客服＝关联会话的接诊客服（无会话静默单无接待客服） */
+    /* 非静默接待客服＝关联会话的接诊客服（买家有发言）；静默单接待客服在下方按单号分配 */
     o.agent = AFTER_AGENTS[(agOff + i) % AFTER_AGENTS.length];
-    /* 静默口径：静默售后＝无关联会话（无会话即无客服标签、无聊天记录）；有关联会话恒为非静默 */
+    /* 静默口径：静默售后＝无关联会话（无聊天记录）；有关联会话恒为非静默 */
     o.silent = false;
-    /* 客服打标仅有关联会话的售后单才有，且约六成会话完成打标（未打标＝有会话无标签，与客服监控看板同口径闭环）；
+    /* 非静默会话约六成完成打标（未打标＝有会话无标签，与客服监控看板会话口径闭环）；
        标签取具体小类（各大类兜底「其它」小类名重名，回查大类会串类，故排除） */
     if ((i + agOff) % 10 < 6) {
       const ss = subsOfType(o.ptype).filter((x) => x !== '其它');
       if (ss.length) o.csTag = ss[(i + 1) % ss.length];
     }
+    /* 无需打标会话：未打标会话中按单号哈希确定性豁免约三成（业务规则免打标），计入会话数但从非静默打标率分母排除 */
+    if (!o.csTag && afterHash(`${o.afterNo}|nnd`) % 100 < 34) o.noNeedTag = true;
   });
+  /* 静默售后接待：买家发起售后但未发言的会话，仍挂接待客服（按单号确定性分配，计入客服静默接待统计）；
+     承接打标率按公司·组别差异化（silentRateOf），标签同取问题小类（排除「其它」），供公司维度与客服维度打标统计同源闭合 */
+  for (const o of list) {
+    if (o.sessionId) continue;
+    o.agent = AFTER_AGENTS[afterHash(`${o.afterNo}|sag`) % AFTER_AGENTS.length];
+    if (rnd() < silentRateOf(o.afterNo)) {
+      const ss = subsOfType(o.ptype).filter((x) => x !== '其它');
+      if (ss.length) o.csTag = ss[Math.floor(rnd() * ss.length)];
+    }
+  }
   return list;
 };
 export const onlineAfterOrdersOf = (series: QcCenterSeries): OnlineAfterOrder[] => {
@@ -797,7 +859,7 @@ export interface AfterOv {
   sess: number;
   /** 风险会话单量（关联会话中命中问题者，同数据概览问题会话口径：会话索引 i%3<=1） */
   riskSess: number;
-  /** 静默售后单量（静默＝无关联会话：无会话即无客服标签、无聊天记录）；非静默 = total - silent = 有会话单量 */
+  /** 静默售后单量（静默＝无关联会话：无聊天记录，承接公司仍可主动打标）；非静默 = total - silent = 有会话单量 */
   silent: number;
   /** 平台分布（AFTER_PLATFORMS 序） */
   plats: AfterOvEntry[];
@@ -848,7 +910,7 @@ const matchAfter = (o: OnlineAfterOrder, f: AfterOrderQuery, seriesCode: string,
     if (k && !(o.agent ?? '').includes(k)) return false;
   }
   if (f.tagged === '已打标' && !o.csTag) return false;
-  /* 未打标＝有会话但客服未打标；无会话单不参与打标口径 */
+  /* 未打标＝有会话但客服未打标（客服监控看板会话口径）；静默单承接打标另计，不入此会话未打标口径 */
   if (f.tagged === '未打标' && (!o.sessionId || o.csTag)) return false;
   /* 问题类型口径随数据来源切换：客服标签＝按客服打标小类比对（无标签的单直接落选）；
      售后原因分析＝按 AI 分析命中的问题类型；全部＝有标签取标签、否则取 AI 结果（逐单只计一次）。
@@ -2015,6 +2077,9 @@ export const shopOpsOf = (shopId: string): ShopOpsTrio => {
 /* ---------- 店铺商品 跳转种子：店铺列表「店铺商品」带入「店铺（+平台）」；监控列表「关联ID」单编码带入商品编码查询、
    系列级带入系列编码查询条件；消费后即清空 ---------- */
 export const shopGoodsJumpSeed = shallowRef<{ shopId?: string; q?: string; series?: string; openDetail?: boolean } | null>(null);
+
+/* ---------- 店铺销量影响分析 跳转种子：店铺列表操作列「影响分析」带入店铺；消费后即清空（侧栏直达默认首店） ---------- */
+export const shopImpactJumpSeed = shallowRef<{ shopId: string } | null>(null);
 
 /* ---------- 商品编码 → 店铺商品：编码按稳定哈希确定性归属一件店铺商品（演示口径），
    使监控列表「关联ID」跳转后店铺商品搜索按商品编码可查到对应商品 ---------- */

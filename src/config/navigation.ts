@@ -33,5 +33,6 @@ export const navigation: TabConfig[] = [
   { key: 'shunmai', label: '顺买商机', menus: [] },
   { key: 'knowledge', label: '知识库', menus: [] },
   { key: 'beezhitou', label: '蜜蜂智投', menus: [] },
+  { key: 'bee-ads-v2', label: '蜜蜂投流v2', menus: [] },
   { key: 'material-center', label: '素材中心', menus: [] },
 ];

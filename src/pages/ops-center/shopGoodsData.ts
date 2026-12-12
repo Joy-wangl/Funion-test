@@ -842,3 +842,11 @@ export function sgPriceRecords(p: SgProduct): SgPriceRecord[] {
 }
 /** 是否调价：链接是否使用过调价/涨价功能（有记录即「是」） */
 export const sgHasPriceRecord = (p: SgProduct) => sgPriceRecords(p).length > 0;
+
+/** 商品策略→报活动关联字段（活动信息/控制模式两列取数；未关联全「-」） */
+export const SG_STRATEGY_ACT: Record<string, { join: string; type: string; mode: string; rate: string }> = {
+  默认发布策略: { join: '-', type: '-', mode: '控活动价利润', rate: '4元' },
+  高利润策略: { join: '是', type: '顺买', mode: '控活动价利润率', rate: '20%' },
+};
+export const SG_ACT_EMPTY = { join: '-', type: '-', mode: '-', rate: '-' };
+export const sgActOf = (p: SgProduct) => SG_STRATEGY_ACT[p.strategy] ?? SG_ACT_EMPTY;

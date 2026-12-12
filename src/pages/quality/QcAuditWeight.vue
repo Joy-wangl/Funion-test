@@ -110,9 +110,9 @@ const dimCn: Record<AuditDim, string> = { 商品: '商品分', 物流: '物流�
       <div class="qc-au-dims" :class="{ cols4: DIMS.length === 4 }">
         <div v-for="d in DIMS" :key="d" class="qc-au-dim">
           <div class="qc-au-dim-name">{{ dimCn[d] }}</div>
-          <div v-if="editing" class="qc-au-dim-ctrl">
-            <input class="qc-au-num" :class="{ err: sumErr }" type="number" min="0" max="100" :value="w.dims[d]" @input="setDim(d, Number(($event.target as HTMLInputElement).value))">
-            <span class="qc-au-unit">%</span>
+          <div v-if="editing" class="qc-au-valbox" :class="{ err: sumErr }">
+            <input type="number" min="0" max="100" :value="w.dims[d]" @input="setDim(d, Number(($event.target as HTMLInputElement).value))">
+            <span class="qc-au-valbox-u">%</span>
           </div>
           <div v-else class="qc-au-dim-ctrl">
             <span class="qc-au-dimval">{{ w.dims[d] ?? 0 }}<i>%</i></span>
@@ -127,7 +127,6 @@ const dimCn: Record<AuditDim, string> = { 商品: '商品分', 物流: '物流�
 </template>
 
 <style scoped>
-/* 保存校验失败：权重输入红框＋红底报错条（合计须为 100%） */
-.qc-au-dim-ctrl .qc-au-num.err { border-color: var(--color-danger); background: #fff5f5; }
+/* 保存校验失败：红底报错条（合计须为 100%）；数值盒红框见 .qc-au-valbox.err */
 .qc-au-sumerr { margin-top: 12px; padding: 8px 12px; border: 1px solid var(--color-danger); border-radius: 8px; background: #fff5f5; color: var(--color-danger); font-size: var(--fs-aux); line-height: 20px; }
 </style>

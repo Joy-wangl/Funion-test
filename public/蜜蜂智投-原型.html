@@ -80,8 +80,8 @@
 
   /* ================= 布局与侧边栏 ================= */
   .ht-body { display: flex; min-height: calc(100vh - 48px); padding: 0 16px 0 0; gap: 16px; }
-  /* 图二式双列左导航：图标轨（原顶部页签下沉）＋分组副栏；顶部 tab 已下线禁恢复 */
-  .ht-navwrap { display: flex; flex: none; align-items: stretch; }
+  /* 图标轨（原顶部页签下沉）＋悬浮二级浮层；顶部 tab 已下线禁恢复 */
+  .ht-navwrap { display: flex; flex: none; align-items: stretch; position: relative; }
   .ht-rail {
     width: 76px; flex: none; display: flex; flex-direction: column;
     background: #fff; border-right: 1px solid var(--line2); padding: 12px 0 14px;
@@ -97,11 +97,17 @@
   .rail-item svg { flex: none; }
   .rail-item:hover { color: var(--primary); background: #f5f8ff; }
   .rail-item.active { color: var(--primary); font-weight: 500; background: var(--primary-light); }
+  /* 二级路由＝悬浮浮层：脱离文档流盖在右侧页面之上，展开不压缩主区 */
   .ht-sider {
-    display: none; width: 200px; flex-shrink: 0; flex-direction: column;
-    background: #fafafc; padding: 10px 8px 14px;
+    display: none; position: absolute; left: 76px; top: 0; z-index: 90;
+    width: 200px; flex-direction: column;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(26, 34, 56, 0.14);
+    padding: 10px 8px 14px;
+    max-height: calc(100vh - 64px); overflow-y: auto; overscroll-behavior: contain;
   }
-  .ht-sider.show { display: flex; }
+  .ht-sider.fly { display: flex; animation: siderFlyIn .18s ease; }
+  @keyframes siderFlyIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: translateX(0); } }
   .s-title { padding: 6px 12px 10px; font-size: 16px; font-weight: 600; color: var(--text); }
   /* 侧栏分组以留白分段，不发丝线 */
   .s-group { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; margin-top: 6px; color: var(--text2); cursor: pointer; border-radius: 8px; }
@@ -571,7 +577,7 @@
   .vid-cell .info .time { color: var(--text3); font-size: 12px; margin-top: 2px; }
 
   /* ============ ops-center 样式适配 ============ */
-  .ht-sider { background: #fafafc; }
+  .ht-sider { background: #fff; }
   /* 白块统一：12px 圆角 + 描边 + 柔和阴影 */
   [data-view] .f-bar,
   [data-view] .tbl-wrap,
@@ -650,6 +656,101 @@
   /* 固定列贴卡片右缘：去掉容器右侧留白（sticky right:0 锚定 content box） */
   .tbl-wrap:has(.col-act),
   .acc-table-wrap:has(.col-act) { padding-right: 0; }
+
+  /* ============ 商品卡·投放数据：品控规范重制（仅作用域内生效） ============ */
+  .pcx { display: flex; flex-direction: column; gap: 12px; padding: 16px 0 20px; }
+  .pcx-head { display: flex; align-items: center; }
+  .pcx-title { position: relative; padding-left: 11px; font-size: 15px; font-weight: 600; color: var(--text); }
+  .pcx-title::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 14px; border-radius: 2px; background: var(--primary); }
+  .pcx-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(26, 34, 56, 0.045); }
+  /* 查询条件＝品控 sg-filter 标准：标签在上、四列等宽网格、控件撑满格宽、重置/查询收尾 */
+  [data-view="product-card"] .sg-filter { background: #fff; border: 1px solid #e8ebf1; border-radius: 14px; padding: 16px 18px; box-shadow: 0 8px 28px rgba(26, 34, 56, 0.045); }
+  [data-view="product-card"] .sg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
+  [data-view="product-card"] .sg-field { min-width: 0; }
+  [data-view="product-card"] .sg-field label { display: block; font-size: 12px; color: #7f8796; margin-bottom: 7px; }
+  [data-view="product-card"] .sg-input, [data-view="product-card"] .sg-select {
+    width: 100%; height: 40px; border: 1px solid #e4e8ef; background: #fbfcfe; border-radius: 10px;
+    padding: 0 12px; color: #465064; outline: none; font-size: 13px;
+  }
+  [data-view="product-card"] .sg-input:focus, [data-view="product-card"] .sg-select:focus { border-color: #a9bcff; box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.07); background: #fff; }
+  [data-view="product-card"] .sg-input::placeholder { color: #a8b0bf; font-weight: 400; }
+  [data-view="product-card"] select.sg-select { cursor: pointer; appearance: auto; }
+  [data-view="product-card"] .sg-actions { grid-column: auto / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  [data-view="product-card"] .sg-actions .btn { height: 40px; padding: 0 18px; border-radius: 10px; font-size: 13px; }
+  /* 页级页签提至最高层级：标题正下方独立一行 */
+  [data-view="product-card"] .pcx-head { justify-content: space-between; gap: 12px; }
+  [data-view="product-card"] .pcx-headacts { display: flex; align-items: center; gap: 8px; }
+  [data-view="product-card"] .pcx-headacts .btn { height: 36px; padding: 0 16px; border-radius: 9px; font-size: 13px; }
+  [data-view="product-card"] .pcx-toptabs { display: flex; align-items: center; }
+  [data-view="product-card"] .pcx-toptabs .pc-tabs-box { background: #fff; border-color: var(--line); padding: 4px; }
+  [data-view="product-card"] .pcx-toptabs .pc-tab { height: 32px; padding: 0 18px; font-size: 14px; }
+  [data-view="product-card"] .pcx-toptabs .pc-tab.active { height: 32px; }
+  /* 复合日历区间：外框一体化，内部输入无边框 */
+  /* 日期区间＝单框触发器＋月历点选起止（品控 QcDateRangePicker 同构） */
+  [data-view="product-card"] .pcx-date { position: relative; }
+  [data-view="product-card"] .pcx-date-trigger {
+    display: flex; align-items: center; gap: 8px; width: 100%; height: 40px;
+    border: 1px solid #e4e8ef; background: #fbfcfe; border-radius: 10px; padding: 0 12px;
+    color: #465064; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums;
+  }
+  [data-view="product-card"] .pcx-date-trigger:hover { border-color: #a9bcff; background: #fff; }
+  [data-view="product-card"] .pcx-date-trigger svg { width: 14px; height: 14px; flex: none; color: #8a94a6; }
+  [data-view="product-card"] .pcx-date-trigger .ar { color: #9aa2b1; }
+  [data-view="product-card"] .pcx-date-pop {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 292px;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(26, 34, 56, 0.14); padding: 12px; display: none;
+  }
+  [data-view="product-card"] .pcx-date-pop.show { display: block; }
+  [data-view="product-card"] .pcx-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  [data-view="product-card"] .pcx-cal-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  [data-view="product-card"] .pcx-cal-nav { width: 24px; height: 24px; border: 1px solid var(--line); background: #fff; border-radius: 6px; color: var(--text2); cursor: pointer; }
+  [data-view="product-card"] .pcx-cal-nav:hover { border-color: var(--primary); color: var(--primary); }
+  [data-view="product-card"] .pcx-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  [data-view="product-card"] .pcx-cal-grid .wd { text-align: center; font-size: 12px; color: #9aa2b1; padding: 4px 0; }
+  [data-view="product-card"] .pcx-cal-day { height: 30px; border: 0; background: none; border-radius: 6px; font-size: 12.5px; color: var(--text2); cursor: pointer; }
+  [data-view="product-card"] .pcx-cal-day:hover { background: #f5f8ff; color: var(--primary); }
+  [data-view="product-card"] .pcx-cal-day.in { background: #eef3ff; color: var(--primary); border-radius: 0; }
+  [data-view="product-card"] .pcx-cal-day.edge { background: var(--primary); color: #fff; border-radius: 6px; }
+  [data-view="product-card"] .pcx-cal-tip { margin-top: 8px; font-size: 12px; color: #9aa2b1; }
+  /* KPI 六等分＋横向更多 */
+  /* KPI＝灰底色点卡（品控占比卡同语言）：三列网格全量直显，不做展开收纳 */
+  [data-view="product-card"] .pcx-kcards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  [data-view="product-card"] .pcx-kcard { background: #fff; border: 1px solid #e8ebf1; border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 28px rgba(26, 34, 56, 0.045); }
+  [data-view="product-card"] .pcx-kcard .k { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #445066; }
+  [data-view="product-card"] .pcx-kcard .k i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  [data-view="product-card"] .pcx-kcard .v { margin-top: 8px; font-size: 24px; font-weight: 600; color: #1f2329; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  /* 表格卡：品控表格语言 */
+  .pcx-table { overflow: hidden; }
+  [data-view="product-card"] .tbl-wrap, [data-view="product-card"] .tbl-foot { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+  [data-view="product-card"] .tbl-wrap { padding: 0; }
+  /* 空态横滚容器内居中：sticky 钉住可视口，宽度由 JS 取 scrollport 宽 */
+  [data-view="product-card"] .ht-table tr.pcx-empty td { padding: 0; }
+  [data-view="product-card"] .pcx-empty .empty-box { position: sticky; left: 0; }
+  [data-view="product-card"] .tbl-foot { padding: 12px 16px; border-top: 1px solid var(--line2); }
+  [data-view="product-card"] .ht-table { min-width: 2280px; font-size: 13px; }
+  [data-view="product-card"] .ht-table th { background: #f7f9fc; color: #667085; font-size: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  [data-view="product-card"] .ht-table th:first-child, [data-view="product-card"] .ht-table td:first-child { padding-left: 20px; }
+  [data-view="product-card"] .ht-table td { padding: 12px; font-size: 13px; border-bottom: 1px solid #f2f4f8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  [data-view="product-card"] .ht-table tbody tr:last-child td { border-bottom: 0; }
+  [data-view="product-card"] .name-cell .nm { font-size: 13px; font-weight: 600; }
+  [data-view="product-card"] .prog .bar { width: 64px; height: 6px; background: #eef1f6; }
+  [data-view="product-card"] .prog .pct { color: var(--text2); font-size: 12px; }
+  [data-view="product-card"] .status-cell { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 6px; background: #f2f3f7; color: #86909c; font-size: 12px; font-weight: 500; }
+  [data-view="product-card"] .status-cell .dot { width: 6px; height: 6px; background: currentColor; }
+  [data-view="product-card"] .status-cell.st-run { background: #e8ffea; color: #00b42a; }
+  [data-view="product-card"] .status-cell.st-pause { background: #fff7e8; color: #ff7d00; }
+  .pcx-ops { display: flex; gap: 12px; margin-top: 6px; }
+  [data-view="product-card"] .pcx-ops .lnk { margin-right: 0; font-size: 12.5px; }
+  [data-view="product-card"] .ht-table th.col-act, [data-view="product-card"] .ht-table td.col-act { min-width: 118px; padding-right: 16px; }
+  [data-view="product-card"] .ht-table th.col-act { background: #f7f9fc; }
+  @media (max-width: 1280px) {
+    [data-view="product-card"] .sg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-view="product-card"] .pcx-kcards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    [data-view="product-card"] .pcx-kcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 
   /* ============ 自动删评：线上三页签复刻 ============ */
   .ad-panel { display: flex; flex-direction: column; gap: 5px; }
@@ -1024,88 +1125,98 @@
 
     <!-- ================= 商品卡 ================= -->
     <section class="v-gray" data-view="product-card">
-      <div class="pc-card">
-        <div class="pc-tabs" id="pcTabs">
-          <div class="pc-tabs-box">
+      <div class="pcx">
+        <div class="pcx-head">
+          <span class="pcx-title">投放数据</span>
+          <div class="pcx-headacts">
+            <button class="btn" type="button" id="pcRefresh">刷新</button>
+            <button class="btn btn-primary" type="button" id="pcCreate">创建计划</button>
+            <button class="btn" type="button" id="pcExport">导出</button>
+          </div>
+        </div>
+        <div class="pcx-toptabs">
+          <div class="pc-tabs-box" id="pcTabs">
             <span class="pc-tab active">计划列表</span>
             <span class="pc-tab">商品计划</span>
             <span class="pc-tab">投放号计划</span>
             <span class="pc-tab">店铺计划</span>
           </div>
-          <div class="pc-tabs-extra">
-            <select class="ctl"><option>投放号类型</option></select>
-            <select class="ctl"><option>同步时间</option></select>
-            <div class="range">
-              <input class="ctl" value="2026-11-14 00:00:00" readonly>
-              <span>-</span>
-              <input class="ctl" value="2026-11-14 23:59:59" readonly>
+        </div>
+        <div class="sg-filter">
+          <div class="sg-grid">
+            <div class="sg-field"><label>搜索</label><input class="sg-input" id="pcQ" placeholder="请输入计划ID / 计划名称 / 商品名称"></div>
+            <div class="sg-field"><label>状态</label><select class="sg-select" id="pcStatus"><option>全部状态</option><option>投放中</option><option>已暂停</option><option>已结束</option></select></div>
+            <div class="sg-field"><label>投放目标</label><select class="sg-select" id="pcTarget"><option>全部目标</option><option>商品点击</option><option>商品成交</option><option>直播预约</option></select></div>
+            <div class="sg-field"><label>投放号类型</label><select class="sg-select" id="pcAccType"><option>全部类型</option><option>视频号</option><option>小店</option></select></div>
+            <div class="sg-field"><label>投放号</label><select class="sg-select" id="pcAccount"><option>全部投放号</option><option>18279169830</option></select></div>
+            <div class="sg-field"><label>店铺</label><select class="sg-select" id="pcShop"><option>全部店铺</option><option>朋意瑞鹤家居好物</option><option>真子佑冯五金店</option><option>朋意绾羌百货店</option><option>首力茹愕小店</option></select></div>
+            <div class="sg-field"><label>商品</label><select class="sg-select" id="pcGoods"><option>全部商品</option><option>手指套</option><option>银丝手套</option><option>保暖口罩</option></select></div>
+            <div class="sg-field"><label>扣费方式</label><select class="sg-select" id="pcFee"><option>全部方式</option><option>微信豆</option></select></div>
+            <div class="sg-field"><label>部门 / 员工</label><select class="sg-select" id="pcDept"><option>全部部门 / 员工</option><option>运营一部 / 王强</option><option>运营二部 / 李娟</option></select></div>
+            <div class="sg-field"><label>同步时间</label><select class="sg-select" id="pcSync"><option>全部</option><option>今日已同步</option><option>昨日已同步</option></select></div>
+            <div class="sg-field"><label>日期区间</label>
+              <div class="pcx-date" id="pcDateBox">
+                <button type="button" class="pcx-date-trigger" id="pcDateTrigger">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+                  <span id="pcDateStart">2026-11-14</span><span class="ar">→</span><span id="pcDateEnd">2026-11-14</span>
+                </button>
+                <div class="pcx-date-pop" id="pcDatePop">
+                  <div class="pcx-cal-head">
+                    <button type="button" class="pcx-cal-nav" id="pcCalPrev" title="上一月">‹</button>
+                    <span class="pcx-cal-title" id="pcCalTitle"></span>
+                    <button type="button" class="pcx-cal-nav" id="pcCalNext" title="下一月">›</button>
+                  </div>
+                  <div class="pcx-cal-grid" id="pcCalGrid"></div>
+                  <div class="pcx-cal-tip" id="pcCalTip">点击选择起始日期</div>
+                </div>
+              </div>
+            </div>
+            <div class="sg-actions">
+              <button class="btn" type="button" id="pcReset">重置</button>
+              <button class="btn btn-primary" type="button" id="pcQuery">查询</button>
             </div>
           </div>
         </div>
-        <div class="f-bar" style="padding:12px 16px 12px">
-          <input class="ctl" placeholder="计划ID/名称">
-          <select class="ctl small"><option>全部状态</option></select>
-          <select class="ctl small"><option>投放目标</option></select>
-          <select class="ctl small"><option>全部投放号</option></select>
-          <select class="ctl small"><option>全部店铺</option></select>
-          <select class="ctl small"><option>全部商品</option></select>
-          <select class="ctl small"><option>扣费方式</option></select>
-          <select class="ctl small"><option>部门/员工</option></select>
-          <div class="f-actions">
-            <button class="btn btn-primary">刷新</button>
-            <button class="btn btn-primary">创建计划</button>
-            <button class="btn btn-primary">导出</button>
-          </div>
+        <div class="pcx-kcards">
+          <div class="pcx-kcard"><span class="k"><i style="background:#4f7cff"></i>真实占用资金</span><div class="v" id="pcKOccupy">￥623.7</div></div>
+          <div class="pcx-kcard"><span class="k"><i style="background:#00b42a"></i>累计消耗金额</span><div class="v" id="pcKSpend">￥623.7</div></div>
+          <div class="pcx-kcard"><span class="k"><i style="background:#722ed1"></i>总累计消耗金额</span><div class="v" id="pcKLife">￥1863.2</div></div>
+          <div class="pcx-kcard"><span class="k"><i style="background:#ff7d00"></i>投放总金额</span><div class="v" id="pcKBudget">￥1200</div></div>
+          <div class="pcx-kcard"><span class="k"><i style="background:#13c2c2"></i>支付金额</span><div class="v" id="pcKPay">￥1200</div></div>
+          <div class="pcx-kcard"><span class="k"><i style="background:#f53f3f"></i>退款金额</span><div class="v" id="pcKRefund">￥45.2</div></div>
         </div>
-        <div class="pc-sum">
-          <div class="pc-sum-scroll">
-          <div class="item">
-            <span class="l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>真实占用资金</span>
-            <div class="v">￥623.7</div>
-          </div>
-          <div class="item">
-            <span class="l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>累计消耗金额</span>
-            <div class="v">￥623.7</div>
-          </div>
-          <div class="item">
-            <span class="l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>总累计消耗金额</span>
-            <div class="v">￥1863.2</div>
-          </div>
-          <div class="item">
-            <span class="l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg>投放总金额</span>
-            <div class="v">￥1200</div>
-          </div>
-          <div class="item">
-            <span class="l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 3 5 3 5 1.1 5 3-2.2 3-5 3-5-1.1-5-3"/></svg>支付金额</span>
-            <div class="v">￥1200</div>
-          </div>
-          <div class="item">
-            <span class="l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h18l-2 13H5L3 7z"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>退款金额</span>
-            <div class="v">￥45.2</div>
-          </div>
-          </div>
-          <div class="more"><span>更多</span></div>
-        </div>
-        <div class="tbl-wrap" style="padding:0 0 0 16px">
-          <table class="ht-table" style="min-width:1600px">
+        <div class="pcx-card pcx-table">
+        <div class="tbl-wrap">
+          <table class="ht-table">
             <thead>
               <tr><th>商品信息</th><th>消耗进度</th><th>阶段趋势</th><th>投放金额</th><th>投放号</th><th>消耗金额</th><th>下单数</th><th>下单金额</th><th>下单ROI</th><th>成交单数</th><th>成交金额</th><th>成交ROI</th><th>空耗金额</th><th>空耗点击增量</th><th>商品点击数</th><th>浏览</th><th>投放目标</th><th>出价</th><th>真实占用资金</th><th>投放时长</th><th>商品点击率</th><th>商品成交率</th><th>千展成本</th><th>商品点击成本</th><th>商品转化成本</th><th>自动关停</th><th>关停策略</th><th>所属计划包</th><th>计划名称</th><th>无消耗时长</th><th>定时时间</th><th>备注</th><th>计划ID</th><th>扣费方式</th><th>数据更新时间</th><th>计划创建/关闭时间</th><th>计划加热时间</th><th class="col-act">状态/操作</th></tr>
             </thead>
             <tbody>
-              <tr><td><div class="name-cell"><div class="nm">手指套</div><div class="tm">商品ID 100091372845</div></div></td><td><div class="prog"><span class="bar"><i style="width:43.2%"></i></span><span class="pct">43.2%</span></div></td><td>1.2</td><td>500</td><td>18279169830</td><td>216.4</td><td>5</td><td>498.6</td><td>2.30</td><td>2</td><td>510.9</td><td>2.36</td><td>12.3</td><td>0</td><td>156</td><td>2432</td><td>商品点击</td><td>283.6</td><td>216.4</td><td>6时32分</td><td>6.4%</td><td>1.28%</td><td>18.5</td><td>1.39</td><td>108.2</td><td>已开启</td><td>消耗达300元自动关停</td><td>手指套</td><td>手指套-商品点击</td><td>0时0分</td><td>-</td><td>-</td><td>7460978231</td><td>微信豆</td><td>2026-11-14 23:59:59</td><td>2026-11-14 09:20:15</td><td>2026-11-14 09:21:00</td><td class="col-act">
-                  <span class="status-cell"><i class="dot" style="background:#00b42a"></i>投放中</span>
-                  <div style="margin-top:6px"><span class="lnk">数据</span><span class="lnk">关停</span></div>
+              <tr data-name="手指套" data-gid="100091372845" data-pid="7460978231" data-plan="手指套-商品点击" data-status="投放中" data-target="商品点击" data-acctype="视频号" data-account="18279169830" data-shop="朋意瑞鹤家居好物" data-fee="微信豆" data-dept="运营一部 / 王强" data-sync="今日已同步" data-date="2026-11-14" data-spend="216.4" data-occupy="216.4" data-budget="500" data-pay="500" data-life="800" data-refund="0"><td><div class="name-cell"><div class="nm">手指套</div><div class="tm">商品ID 100091372845</div></div></td><td><div class="prog"><span class="bar"><i style="width:43.2%"></i></span><span class="pct">43.2%</span></div></td><td>1.2</td><td>500</td><td>18279169830</td><td>216.4</td><td>5</td><td>498.6</td><td>2.30</td><td>2</td><td>510.9</td><td>2.36</td><td>12.3</td><td>0</td><td>156</td><td>2432</td><td>商品点击</td><td>283.6</td><td>216.4</td><td>6时32分</td><td>6.4%</td><td>1.28%</td><td>18.5</td><td>1.39</td><td>108.2</td><td>已开启</td><td>消耗达300元自动关停</td><td>手指套</td><td>手指套-商品点击</td><td>0时0分</td><td>-</td><td>-</td><td>7460978231</td><td>微信豆</td><td>2026-11-14 23:59:59</td><td>2026-11-14 09:20:15</td><td>2026-11-14 09:21:00</td><td class="col-act">
+                  <span class="status-cell st-run"><i class="dot"></i>投放中</span>
+                  <div class="pcx-ops"><span class="lnk">数据</span><span class="lnk">关停</span></div>
                 </td></tr>
-              <tr><td><div class="name-cell"><div class="nm">银丝手套</div><div class="tm">商品ID 100091372846</div></div></td><td><div class="prog"><span class="bar"><i style="width:100%"></i></span><span class="pct">100%</span></div></td><td>0.8</td><td>300</td><td>18279169830</td><td>298.6</td><td>6</td><td>460.2</td><td>1.54</td><td>3</td><td>483.9</td><td>1.62</td><td>45.2</td><td>1</td><td>89</td><td>1567</td><td>商品成交</td><td>1.4</td><td>298.6</td><td>8时15分</td><td>5.7%</td><td>3.37%</td><td>22.1</td><td>3.36</td><td>99.5</td><td>已触发</td><td>消耗达500元自动关停</td><td>银丝手套</td><td>银丝手套-商品成交</td><td>0时0分</td><td>-</td><td>-</td><td>7460978232</td><td>微信豆</td><td>2026-11-14 23:59:59</td><td>2026-11-14 08:00:02 / 2026-11-14 16:15:10</td><td>2026-11-14 08:01:00</td><td class="col-act">
-                  <span class="status-cell"><i class="dot"></i>已结束</span>
-                  <div style="margin-top:6px"><span class="lnk">数据</span><span class="lnk">计划复投</span></div>
+              <tr data-name="银丝手套" data-gid="100091372846" data-pid="7460978232" data-plan="银丝手套-商品成交" data-status="已结束" data-target="商品成交" data-acctype="视频号" data-account="18279169830" data-shop="真子佑冯五金店" data-fee="微信豆" data-dept="运营一部 / 王强" data-sync="今日已同步" data-date="2026-11-14" data-spend="298.6" data-occupy="298.6" data-budget="300" data-pay="300" data-life="663.2" data-refund="45.2"><td><div class="name-cell"><div class="nm">银丝手套</div><div class="tm">商品ID 100091372846</div></div></td><td><div class="prog"><span class="bar"><i style="width:100%"></i></span><span class="pct">100%</span></div></td><td>0.8</td><td>300</td><td>18279169830</td><td>298.6</td><td>6</td><td>460.2</td><td>1.54</td><td>3</td><td>483.9</td><td>1.62</td><td>45.2</td><td>1</td><td>89</td><td>1567</td><td>商品成交</td><td>1.4</td><td>298.6</td><td>8时15分</td><td>5.7%</td><td>3.37%</td><td>22.1</td><td>3.36</td><td>99.5</td><td>已触发</td><td>消耗达500元自动关停</td><td>银丝手套</td><td>银丝手套-商品成交</td><td>0时0分</td><td>-</td><td>-</td><td>7460978232</td><td>微信豆</td><td>2026-11-14 23:59:59</td><td>2026-11-14 08:00:02 / 2026-11-14 16:15:10</td><td>2026-11-14 08:01:00</td><td class="col-act">
+                  <span class="status-cell st-end"><i class="dot"></i>已结束</span>
+                  <div class="pcx-ops"><span class="lnk">数据</span><span class="lnk">计划复投</span></div>
                 </td></tr>
-              <tr><td><div class="name-cell"><div class="nm">保暖口罩</div><div class="tm">商品ID 100091372851</div></div></td><td><div class="prog"><span class="bar"><i style="width:61.3%"></i></span><span class="pct">61.3%</span></div></td><td>1.0</td><td>400</td><td>18279169830</td><td>108.7</td><td>1</td><td>37.6</td><td>0.35</td><td>0</td><td>37.6</td><td>0.34</td><td>22.1</td><td>0</td><td>42</td><td>861</td><td>直播预约</td><td>291.3</td><td>108.7</td><td>4时08分</td><td>4.9%</td><td>0%</td><td>19.6</td><td>2.59</td><td>-</td><td>关闭</td><td>未设置</td><td>懒人手机支架</td><td>保暖口罩-直播预约</td><td>1时24分</td><td>-</td><td>暂停观察</td><td>7460978233</td><td>微信豆</td><td>2026-11-14 23:59:59</td><td>2026-11-14 10:30:48</td><td>2026-11-14 10:32:00</td><td class="col-act">
-                  <span class="status-cell"><i class="dot" style="background:#ff7d00"></i>已暂停</span>
-                  <div style="margin-top:6px"><span class="lnk">数据</span><span class="lnk">恢复</span></div>
+              <tr data-name="保暖口罩" data-gid="100091372851" data-pid="7460978233" data-plan="保暖口罩-直播预约" data-status="已暂停" data-target="直播预约" data-acctype="小店" data-account="18279169830" data-shop="朋意绾羌百货店" data-fee="微信豆" data-dept="运营二部 / 李娟" data-sync="昨日已同步" data-date="2026-11-14" data-spend="108.7" data-occupy="108.7" data-budget="400" data-pay="400" data-life="400" data-refund="0"><td><div class="name-cell"><div class="nm">保暖口罩</div><div class="tm">商品ID 100091372851</div></div></td><td><div class="prog"><span class="bar"><i style="width:61.3%"></i></span><span class="pct">61.3%</span></div></td><td>1.0</td><td>400</td><td>18279169830</td><td>108.7</td><td>1</td><td>37.6</td><td>0.35</td><td>0</td><td>37.6</td><td>0.34</td><td>22.1</td><td>0</td><td>42</td><td>861</td><td>直播预约</td><td>291.3</td><td>108.7</td><td>4时08分</td><td>4.9%</td><td>0%</td><td>19.6</td><td>2.59</td><td>-</td><td>关闭</td><td>未设置</td><td>懒人手机支架</td><td>保暖口罩-直播预约</td><td>1时24分</td><td>-</td><td>暂停观察</td><td>7460978233</td><td>微信豆</td><td>2026-11-14 23:59:59</td><td>2026-11-14 10:30:48</td><td>2026-11-14 10:32:00</td><td class="col-act">
+                  <span class="status-cell st-pause"><i class="dot"></i>已暂停</span>
+                  <div class="pcx-ops"><span class="lnk">数据</span><span class="lnk">恢复</span></div>
                 </td></tr>
             </tbody>
           </table>
+        </div>
+        <div class="tbl-foot">
+          <div></div>
+          <div class="pager">
+            <span>共 3 条</span>
+            <span class="pg-btn">‹</span>
+            <span class="pg-num">1 / 1</span>
+            <span class="pg-btn">›</span>
+            <select class="ctl small" style="min-width:90px"><option>20 条/页</option></select>
+          </div>
+        </div>
         </div>
       </div>
     </section>
@@ -3185,10 +3296,6 @@
     for (var i = 0; i < navs.length; i++) {
       navs[i].classList.toggle('active', navs[i].getAttribute('data-tab') === key);
     }
-    var siders = document.querySelectorAll('.ht-sider');
-    for (var j = 0; j < siders.length; j++) {
-      siders[j].classList.toggle('show', siders[j].id === 'sider-' + key);
-    }
     showPage(DEFAULT_PAGE[key] || key, key);
   }
 
@@ -3202,16 +3309,36 @@
     for (var i = 0; i < navs.length; i++) {
       navs[i].classList.toggle('active', navs[i].getAttribute('data-tab') === tab);
     }
-    var siders = document.querySelectorAll('.ht-sider');
-    for (var j = 0; j < siders.length; j++) {
-      siders[j].classList.toggle('show', siders[j].id === 'sider-' + tab);
-    }
     showPage(parts[1] || DEFAULT_PAGE[tab] || tab, tab);
   }
 
   document.getElementById('railNav').addEventListener('click', function (e) {
     var a = e.target.closest('.rail-item');
-    if (a) showTab(a.getAttribute('data-tab'));
+    if (a) { showTab(a.getAttribute('data-tab')); openFly(a.getAttribute('data-tab')); }
+  });
+
+  /* 二级路由悬浮：一级轨 hover 展开对应浮层，脱离轨/浮层后延时收起（留出斜向移入浮层的余量） */
+  var flyTimer = null;
+  var flySiders = document.querySelectorAll('.ht-sider');
+  function openFly(tab) {
+    clearTimeout(flyTimer);
+    flySiders.forEach(function (s) { s.classList.toggle('fly', s.id === 'sider-' + tab); });
+  }
+  function closeFly() {
+    clearTimeout(flyTimer);
+    flySiders.forEach(function (s) { s.classList.remove('fly'); });
+  }
+  function scheduleFlyClose() {
+    clearTimeout(flyTimer);
+    flyTimer = setTimeout(closeFly, 160);
+  }
+  document.querySelectorAll('#railNav .rail-item').forEach(function (a) {
+    a.addEventListener('mouseenter', function () { openFly(a.getAttribute('data-tab')); });
+    a.addEventListener('mouseleave', scheduleFlyClose);
+  });
+  flySiders.forEach(function (s) {
+    s.addEventListener('mouseenter', function () { clearTimeout(flyTimer); });
+    s.addEventListener('mouseleave', scheduleFlyClose);
   });
 
   /* 侧边栏：菜单导航 + 分组展开/收起 */
@@ -3255,6 +3382,144 @@
       t.classList.add('active');
     });
   }
+
+  /* 商品卡·投放数据：条件草稿＋查询/重置生效＋KPI 卡按命中行重算＋日期单框月历点选起止 */
+  (function () {
+    var view = document.querySelector('[data-view="product-card"]');
+    if (!view || !document.getElementById('pcQuery')) return;
+    var $ = function (id) { return document.getElementById(id); };
+    var rows = [].slice.call(view.querySelectorAll('tbody tr[data-pid]'));
+    var DEF_DATE = { start: '2026-11-14', end: '2026-11-14' };
+    var dateRange = { start: DEF_DATE.start, end: DEF_DATE.end };
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var money = function (n) {
+      var s = (Math.round(n * 10) / 10).toFixed(1);
+      return '￥' + (s.slice(-2) === '.0' ? s.slice(0, -2) : s);
+    };
+    var CONDS = [
+      ['pcStatus', 'status', '全部状态'], ['pcTarget', 'target', '全部目标'], ['pcAccType', 'acctype', '全部类型'],
+      ['pcAccount', 'account', '全部投放号'], ['pcShop', 'shop', '全部店铺'], ['pcGoods', 'name', '全部商品'],
+      ['pcFee', 'fee', '全部方式'], ['pcDept', 'dept', '全部部门 / 员工'], ['pcSync', 'sync', '全部'],
+    ];
+    function match(tr) {
+      var g = function (k) { return tr.getAttribute('data-' + k) || ''; };
+      var q = $('pcQ').value.trim();
+      if (q && (g('name') + g('plan') + g('pid') + g('gid')).indexOf(q) === -1) return false;
+      for (var i = 0; i < CONDS.length; i++) {
+        var v = $(CONDS[i][0]).value;
+        if (v !== CONDS[i][2] && g(CONDS[i][1]) !== v) return false;
+      }
+      var d = g('date');
+      return d >= dateRange.start && d <= dateRange.end;
+    }
+    function apply() {
+      var n = 0;
+      var sum = { occupy: 0, spend: 0, life: 0, budget: 0, pay: 0, refund: 0 };
+      rows.forEach(function (tr) {
+        var on = match(tr);
+        tr.style.display = on ? '' : 'none';
+        if (!on) return;
+        n++;
+        for (var k in sum) sum[k] += parseFloat(tr.getAttribute('data-' + k)) || 0;
+      });
+      var old = view.querySelector('tbody tr.pcx-empty');
+      if (old) old.parentNode.removeChild(old);
+      if (!n) {
+        var er = document.createElement('tr');
+        er.className = 'pcx-empty';
+        er.innerHTML = '<td colspan="38"><div class="empty-box"><p>无匹配计划，请调整查询条件</p></div></td>';
+        view.querySelector('tbody').appendChild(er);
+        er.querySelector('.empty-box').style.width = view.querySelector('.tbl-wrap').clientWidth + 'px';
+      }
+      $('pcKOccupy').textContent = money(sum.occupy);
+      $('pcKSpend').textContent = money(sum.spend);
+      $('pcKLife').textContent = money(sum.life);
+      $('pcKBudget').textContent = money(sum.budget);
+      $('pcKPay').textContent = money(sum.pay);
+      $('pcKRefund').textContent = money(sum.refund);
+      view.querySelector('.tbl-foot .pager span').textContent = '共 ' + n + ' 条';
+      view.querySelector('.pg-num').textContent = '1 / 1';
+      return n;
+    }
+    function renderDate() {
+      $('pcDateStart').textContent = dateRange.start;
+      $('pcDateEnd').textContent = dateRange.end;
+    }
+    /* 月历：单月网格＋月导航＋点选起止（品控 QcDateRangePicker 同构） */
+    var viewY = 2026, viewM = 10, selStart = null;
+    function renderCal() {
+      $('pcCalTitle').textContent = viewY + ' 年 ' + (viewM + 1) + ' 月';
+      var lead = new Date(viewY, viewM, 1).getDay();
+      var days = new Date(viewY, viewM + 1, 0).getDate();
+      var html = ['日', '一', '二', '三', '四', '五', '六'].map(function (w) { return '<span class="wd">' + w + '</span>'; }).join('');
+      for (var i = 0; i < lead; i++) html += '<span></span>';
+      var a = selStart || dateRange.start;
+      var b = selStart || dateRange.end;
+      for (var d = 1; d <= days; d++) {
+        var iso = viewY + '-' + pad(viewM + 1) + '-' + pad(d);
+        var cls = 'pcx-cal-day';
+        if (iso === a || iso === b) cls += ' edge';
+        else if (iso > a && iso < b) cls += ' in';
+        html += '<button type="button" class="' + cls + '" data-iso="' + iso + '">' + d + '</button>';
+      }
+      $('pcCalGrid').innerHTML = html;
+      $('pcCalTip').textContent = selStart ? '点击选择结束日期' : '点击选择起始日期';
+    }
+    function openPop() {
+      viewY = Number(dateRange.start.slice(0, 4));
+      viewM = Number(dateRange.start.slice(5, 7)) - 1;
+      selStart = null;
+      renderCal();
+      $('pcDatePop').classList.add('show');
+    }
+    $('pcDateTrigger').addEventListener('click', function () {
+      if ($('pcDatePop').classList.contains('show')) $('pcDatePop').classList.remove('show');
+      else openPop();
+    });
+    $('pcCalPrev').addEventListener('click', function () { viewM--; if (viewM < 0) { viewM = 11; viewY--; } renderCal(); });
+    $('pcCalNext').addEventListener('click', function () { viewM++; if (viewM > 11) { viewM = 0; viewY++; } renderCal(); });
+    $('pcCalGrid').addEventListener('click', function (e) {
+      var day = e.target.closest('.pcx-cal-day');
+      if (!day) return;
+      var iso = day.getAttribute('data-iso');
+      if (!selStart) { selStart = iso; renderCal(); return; }
+      var a = selStart, b = iso;
+      if (a > b) { var t = a; a = b; b = t; }
+      selStart = null;
+      dateRange = { start: a, end: b };
+      $('pcDatePop').classList.remove('show');
+      renderDate();
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (!$('pcDateBox').contains(e.target)) $('pcDatePop').classList.remove('show');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') $('pcDatePop').classList.remove('show');
+    });
+    $('pcQuery').addEventListener('click', function () { showToast('已查询，共 ' + apply() + ' 条'); });
+    $('pcReset').addEventListener('click', function () {
+      $('pcQ').value = '';
+      CONDS.forEach(function (c) { $(c[0]).selectedIndex = 0; });
+      dateRange = { start: DEF_DATE.start, end: DEF_DATE.end };
+      renderDate();
+      apply();
+      showToast('已重置查询条件');
+    });
+    /* 阻断冒泡：文末全局按钮委托按文案兜底刷新/导出/创建计划，会覆盖本页语义 */
+    $('pcRefresh').addEventListener('click', function (e) { e.stopPropagation(); apply(); showToast('已刷新'); });
+    $('pcCreate').addEventListener('click', function (e) { e.stopPropagation(); showPage('pc-create-plan', 'product-card'); });
+    $('pcExport').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var n = rows.filter(function (tr) { return tr.style.display !== 'none'; }).length;
+      showToast('已导出当前查询结果（' + n + ' 条）');
+    });
+    window.addEventListener('resize', function () {
+      var eb = view.querySelector('.pcx-empty .empty-box');
+      if (eb) eb.style.width = view.querySelector('.tbl-wrap').clientWidth + 'px';
+    });
+    renderDate();
+    apply();
+  })();
 
   /* 小店店铺切换 */
   var shopTabsEl = document.getElementById('shopTabs');

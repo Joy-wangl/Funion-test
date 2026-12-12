@@ -94,6 +94,7 @@ const BADGE_COLOR: Record<string, string> = {
   shunmai: '#6b5bff',
   knowledge: '#3d7cff',
   beezhitou: '#f7861a',
+  'bee-ads-v2': '#f7b500',
   'material-center': '#12b8c8',
 };
 const badgeColor = (tab: TabConfig) => BADGE_COLOR[tab.key] ?? '#6b5bff';

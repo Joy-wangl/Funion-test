@@ -11,11 +11,15 @@ import MultiSelect from '../../components/MultiSelect.vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import Modal from '../../components/Modal.vue';
 import MoreActions, { type MoreActionItem } from '../../components/MoreActions.vue';
+import QcViolationAudit from './QcViolationAudit.vue';
 /* 复用知识库共享表单样式（关键词标签编辑器/多行文本域）与场景配置 V2 左右卡布局样式 */
 import '../knowledge/KbForm.css';
 import '../knowledge/Knowledge.css';
 import '../knowledge/SceneConfig.css';
 import '../knowledge/SceneConfigV2.css';
+
+/* 页内双 tab：商品信息稽查（大类/小类清单维护）／店铺违规稽查（违规类型×处理结果责任部门配置） */
+const tab = ref<'goods' | 'vio'>('goods');
 
 /** 本地可编辑副本（会话内持久）：大类/小类的新增 / 编辑 / 启停 / 删除均作用于该副本 */
 const cats = ref<OnlineHitCat[]>(onlineHitCats().map((c) => ({ name: c.name, desc: c.desc, subs: c.subs.map((s) => ({ ...s, keywords: [...s.keywords], depts: [...s.depts] })) })));
@@ -229,97 +233,104 @@ const doDelete = () => {
 </script>
 
 <template>
-  <div class="qc-hm-wrap">
-    <!-- 左栏：大类卡（名称+子问题数+⋮；责任部门实心标） -->
-    <aside class="sc2-rail">
-      <div class="sc2-rail-head">
-        <input v-model="catQ" class="kb-input" placeholder="搜索大类 / 责任部门">
-        <button class="sc2-add-type" type="button" title="新建大类" aria-label="新建大类" @click="openCatCreate">＋</button>
-      </div>
-      <div class="sc2-rail-list">
-        <div
-          v-for="c in visibleCats" :key="c.name"
-          class="sc2-type-card" :class="{ active: cur?.name === c.name }"
-          @click="active = c.name"
-        >
-          <div class="sc2-tc-head">
-            <b :title="c.name">{{ c.name }}</b>
-            <span class="sc2-tc-count">{{ c.subs.length }} 子问题</span>
-            <MoreActions dot vertical :items="catMenu(c)" />
-          </div>
-          <p v-if="c.desc" class="qc-hm-cat-desc">{{ c.desc }}</p>
-          <div class="sc2-tc-chips">
-            <em v-for="d in catDepts(c)" :key="d" class="qc-hm-dept" :style="deptSolid(d)" :title="`责任部门：${d}`">{{ d }}</em>
-          </div>
+  <div class="qc-hm-page">
+    <div class="qc-range-toggle qc-d-plat-tabs qc-hm-tabs">
+      <button type="button" :class="{ active: tab === 'goods' }" @click="tab = 'goods'">商品信息稽查</button>
+      <button type="button" :class="{ active: tab === 'vio' }" @click="tab = 'vio'">店铺违规稽查</button>
+    </div>
+    <div v-if="tab === 'goods'" class="qc-hm-wrap">
+      <!-- 左栏：大类卡（名称+子问题数+⋮；责任部门实心标） -->
+      <aside class="sc2-rail">
+        <div class="sc2-rail-head">
+          <input v-model="catQ" class="kb-input" placeholder="搜索大类 / 责任部门">
+          <button class="sc2-add-type" type="button" title="新建大类" aria-label="新建大类" @click="openCatCreate">＋</button>
         </div>
-        <div v-if="!visibleCats.length" class="kb-empty">无匹配大类</div>
-      </div>
-    </aside>
+        <div class="sc2-rail-list">
+          <div
+            v-for="c in visibleCats" :key="c.name"
+            class="sc2-type-card" :class="{ active: cur?.name === c.name }"
+            @click="active = c.name"
+          >
+            <div class="sc2-tc-head">
+              <b :title="c.name">{{ c.name }}</b>
+              <span class="sc2-tc-count">{{ c.subs.length }} 子问题</span>
+              <MoreActions dot vertical :items="catMenu(c)" />
+            </div>
+            <p v-if="c.desc" class="qc-hm-cat-desc">{{ c.desc }}</p>
+            <div class="sc2-tc-chips">
+              <em v-for="d in catDepts(c)" :key="d" class="qc-hm-dept" :style="deptSolid(d)" :title="`责任部门：${d}`">{{ d }}</em>
+            </div>
+          </div>
+          <div v-if="!visibleCats.length" class="kb-empty">无匹配大类</div>
+        </div>
+      </aside>
 
-    <!-- 右栏：大类头 + 定义带 + 状态筛选 + 子问题卡流 -->
-    <main class="sc2-main">
-      <template v-if="cur">
-        <div class="sc2-main-head">
-          <div>
-            <b>{{ cur.name }}</b>
-            <span class="s">同步自《命中问题分类-维护表》 · 共 {{ cur.subs.length }} 个子问题 · 命中 {{ catHits.toLocaleString() }}</span>
-          </div>
-          <button class="kb-btn primary" type="button" @click="openCreate">新建子问题</button>
-        </div>
-        <div class="sc2-filter">
-          <span>状态</span>
-          <button
-            v-for="f in ON_FILTERS" :key="f" type="button"
-            class="sc2-fchip" :class="{ active: fOn === f }"
-            @click="fOn = f"
-          >{{ f }}</button>
-          <input v-model="subQ" class="kb-input qc-hm-subsearch" placeholder="搜索子问题 / 关键词">
-        </div>
-        <div class="sc2-cards">
-          <section v-for="s in pageSubs" :key="s.id" class="sc2-sub-card" :class="{ off: !s.on, fix: s.fixed }">
-            <div class="sc2-sc-head">
-              <b :title="s.name">{{ s.name }}</b>
-              <span v-if="s.fixed" class="sc2-sys">系统兜底</span>
-              <span v-if="!s.fixed" class="sc-switch" :class="{ on: s.on }" :title="s.on ? '停用' : '启用'" @click="toggleOn(s)"><i /></span>
-              <span class="sc2-sc-ops">
-                <a class="kb-link" href="#" @click.prevent="openEdit(s)">编辑</a>
-                <a v-if="!s.fixed" class="kb-link danger" href="#" @click.prevent="delTarget = s">删除</a>
-              </span>
+      <!-- 右栏：大类头 + 定义带 + 状态筛选 + 子问题卡流 -->
+      <main class="sc2-main">
+        <template v-if="cur">
+          <div class="sc2-main-head">
+            <div>
+              <b>{{ cur.name }}</b>
+              <span class="s">同步自《命中问题分类-维护表》 · 共 {{ cur.subs.length }} 个子问题 · 命中 {{ catHits.toLocaleString() }}</span>
             </div>
-            <div class="sc2-sc-qa">
-              <p v-if="s.desc" class="qc-hm-ai">{{ s.desc }}</p>
-              <div v-if="s.keywords.length" class="sc2-sc-qa-tags">
-                <em v-for="k in s.keywords" :key="k">{{ k }}</em>
+            <button class="kb-btn primary" type="button" @click="openCreate">新建子问题</button>
+          </div>
+          <div class="sc2-filter">
+            <span>状态</span>
+            <button
+              v-for="f in ON_FILTERS" :key="f" type="button"
+              class="sc2-fchip" :class="{ active: fOn === f }"
+              @click="fOn = f"
+            >{{ f }}</button>
+            <input v-model="subQ" class="kb-input qc-hm-subsearch" placeholder="搜索子问题 / 关键词">
+          </div>
+          <div class="sc2-cards">
+            <section v-for="s in pageSubs" :key="s.id" class="sc2-sub-card" :class="{ off: !s.on, fix: s.fixed }">
+              <div class="sc2-sc-head">
+                <b :title="s.name">{{ s.name }}</b>
+                <span v-if="s.fixed" class="sc2-sys">系统兜底</span>
+                <span v-if="!s.fixed" class="sc-switch" :class="{ on: s.on }" :title="s.on ? '停用' : '启用'" @click="toggleOn(s)"><i /></span>
+                <span class="sc2-sc-ops">
+                  <a class="kb-link" href="#" @click.prevent="openEdit(s)">编辑</a>
+                  <a v-if="!s.fixed" class="kb-link danger" href="#" @click.prevent="delTarget = s">删除</a>
+                </span>
               </div>
-            </div>
-            <div class="sc2-sc-meta">
-              <em v-for="d in s.depts" :key="d" class="qc-hm-dept" :style="deptHollow(d)" :title="`责任部门：${d}`">{{ d }}</em>
-              <i>命中 {{ s.hits.toLocaleString() }}</i>
-              <i v-if="!s.fixed">添加 {{ s.adder }} · {{ s.addedAt }}</i>
-            </div>
-          </section>
-          <div v-if="!visibleSubs.length" class="kb-empty">{{ cur.subs.length ? '该状态下暂无匹配子问题' : '该大类下暂无子问题，点右上「新建子问题」创建' }}</div>
-        </div>
-        <div v-if="pageCount > 1" class="ib-pagination qc-hm-pager">
-          <div class="ib-pageinfo">共 {{ visibleSubs.length }} 条</div>
-          <BubbleSelect class-name="ib-page-size" :value="`${pageSize}条/页`" :options="['20条/页', '50条/页', '100条/页']" @change="onPageSize" />
-          <div class="ib-pages">
-            <button class="ib-pagebtn nav" :disabled="page <= 1" @click="page--">‹</button>
-            <template v-for="(p, i) in pageList" :key="i">
-              <span v-if="p === 'gap'" class="ib-pagedots">…</span>
-              <button v-else class="ib-pagebtn" :class="p === page ? 'active' : ''" @click="page = p">{{ p }}</button>
-            </template>
-            <button class="ib-pagebtn nav" :disabled="page >= pageCount" @click="page++">›</button>
+              <div class="sc2-sc-qa">
+                <p v-if="s.desc" class="qc-hm-ai">{{ s.desc }}</p>
+                <div v-if="s.keywords.length" class="sc2-sc-qa-tags">
+                  <em v-for="k in s.keywords" :key="k">{{ k }}</em>
+                </div>
+              </div>
+              <div class="sc2-sc-meta">
+                <em v-for="d in s.depts" :key="d" class="qc-hm-dept" :style="deptHollow(d)" :title="`责任部门：${d}`">{{ d }}</em>
+                <i>命中 {{ s.hits.toLocaleString() }}</i>
+                <i v-if="!s.fixed">添加 {{ s.adder }} · {{ s.addedAt }}</i>
+              </div>
+            </section>
+            <div v-if="!visibleSubs.length" class="kb-empty">{{ cur.subs.length ? '该状态下暂无匹配子问题' : '该大类下暂无子问题，点右上「新建子问题」创建' }}</div>
           </div>
-          <div class="ib-jump">
-            <span>前往</span>
-            <input v-model="jumpVal" class="ib-jump-input" @keyup.enter="onJump">
-            <span>页</span>
+          <div v-if="pageCount > 1" class="ib-pagination qc-hm-pager">
+            <div class="ib-pageinfo">共 {{ visibleSubs.length }} 条</div>
+            <BubbleSelect class-name="ib-page-size" :value="`${pageSize}条/页`" :options="['20条/页', '50条/页', '100条/页']" @change="onPageSize" />
+            <div class="ib-pages">
+              <button class="ib-pagebtn nav" :disabled="page <= 1" @click="page--">‹</button>
+              <template v-for="(p, i) in pageList" :key="i">
+                <span v-if="p === 'gap'" class="ib-pagedots">…</span>
+                <button v-else class="ib-pagebtn" :class="p === page ? 'active' : ''" @click="page = p">{{ p }}</button>
+              </template>
+              <button class="ib-pagebtn nav" :disabled="page >= pageCount" @click="page++">›</button>
+            </div>
+            <div class="ib-jump">
+              <span>前往</span>
+              <input v-model="jumpVal" class="ib-jump-input" @keyup.enter="onJump">
+              <span>页</span>
+            </div>
           </div>
-        </div>
-      </template>
-      <div v-else class="kb-empty">请在左侧选择大类</div>
-    </main>
+        </template>
+        <div v-else class="kb-empty">请在左侧选择大类</div>
+      </main>
+    </div>
+    <QcViolationAudit v-else />
   </div>
 
   <!-- 子问题新建/编辑：名称 → AI分析提示语 → 关键词标签 → 稽查数据类型 → 责任部门；系统兜底小类仅可改稽查数据类型与责任部门 -->

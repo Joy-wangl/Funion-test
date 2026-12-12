@@ -470,7 +470,7 @@ const exportSession = () => {
             </div>
           </div>
           <!-- 静默售后卡：静默/非静默二分恒等于售后单量；两数值各自可点下钻；口径解释走 hover title，不落可见副标 -->
-          <div class="flat-card clickable" title="静默售后 = 无关联会话（无会话即无客服标签、无聊天记录） · 点击查看静默售后单" @click="listSilent">
+          <div class="flat-card clickable" title="静默售后 = 无关联会话（无聊天记录，承接公司仍可主动打标） · 点击查看静默售后单" @click="listSilent">
             <div class="k">静默售后单量</div>
             <div class="v">
               {{ ovScan.ov.silent.toLocaleString() }}

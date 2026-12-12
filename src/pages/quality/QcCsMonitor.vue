@@ -1,22 +1,26 @@
 <script setup lang="ts">
 /* ---------- 品控-线上 · 客服监控（侧栏一级分组，下挂两个二级路由） ----------
-   接待看板（sub=board）：页标题行左标题＋右整排查询条件（公司穿梭框三级候选+已选列/客服/平台/接待类型）＋时间范围日历区间（最右）；看板4 KPI卡(已打标/未打标带关联客服数纯文字)
-        ＋售后接待趋势单图+问题编码排行/客服标签数据（问题类型打标）双排行（编码行 caret 可展开看该编码下问题类型数量与占比，子行条=平台堆叠+悬浮出各平台指标）；
-   接待明细（sub=list）：客服名称/组别/公司/售后会话数/打标统计六列（售后会话数列 SortTh 可切换升降序），
+   接待看板（sub=board）：页标题行左标题＋右查询条件（平台/接待类型）＋时间范围日历区间（最右；公司/客服姓名条件已下线）；
+        各公司打标数据＝合计横幅（承接原客服指标总览聚合与钻取，非静默指标可点跳售后单）＋每行两公司复合卡阵（搜索＋限高内滚动，点公司下钻组别；组别卡右上悬浮「明细」代入公司＋组别跳接待明细）＋右侧公司占比饼图（指标可切换，扇区/图例可点下钻），
+        指标含接待会话数/无需打标会话数/非静默·静默打标数与率（非静默打标率分母＝接待会话数−无需打标会话数）；＋客服标签数据（问题类型打标）卡阵
+        ＋售后接待趋势单图+问题编码排行双排行（编码行 caret 可展开看该编码下问题类型数量与占比，子行条=平台堆叠+悬浮出各平台指标）；
+   接待明细（sub=list）：客服名称（副行公司＋接待类型）/组别/售后数据/标签数据/操作五列（公司并入名称副行，独立公司列已下线；售后数据/标签数据两复合列各挂指标气泡，列头点击出浮层选指标＋升降序；公司/组别/客服/平台/接待类型五条件；公司/组别同看板10公司维度，看板组别卡「明细」代入公司＋组别直入本列表），
+        售后数据复合列＝静默/非静默/无需打标三行（无需打标⊂非静默，已从打标率分母排除）；标签数据复合列＝静默/非静默两行各「打标数 / 打标率」（静默率分母＝静默会话数，非静默率分母＝非静默会话数−无需打标，与看板同源闭合）；
    操作列「关联售后单」代入该客服名称跳售后数据列表查询、「查看会话」开该客服接待会话的聊天记录全屏弹窗（同售后列表查看会话同源）。
-   数据口径：qcCsData 单一数据源＝售后单池关联会话售后单实测聚合（证据窗，与售后列表钻取计数对账相等）；公司/组别/客服复用聚合接待名单。 ---------- */
+   数据口径：qcCsData 单一数据源＝售后单池实测聚合（证据窗，与售后列表钻取计数对账相等）；非静默＝买家有发言的售后接待会话，静默＝买家发起售后未发言的接待会话（仍挂接待客服，无无需打标）；无需打标＝非静默中豁免打标会话（计入会话数、排除出打标率分母）；公司/组别＝看板10公司维度（看板与明细同源），客服复用聚合接待名单。 ---------- */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BubbleSelect from '../../components/BubbleSelect.vue';
 import SortTh from '../../components/SortTh.vue';
 import ProblemTrendChart from './ProblemTrendChart.vue';
 import PlatLogo from './PlatLogo.vue';
-import QcCompanyShuttle from './QcCompanyShuttle.vue';
 import QcDateRangePicker from './QcDateRangePicker.vue';
 import ChatFullModal from './ChatFullModal.vue';
+import PieChart from './PieChart.vue';
 import {
-  CS_DAY_LABELS, CS_FILTER_ALL, CS_PLAT_OPTIONS, CS_RANGE_FULL, CS_RTYPE_OPTIONS,
-  csAgentSessions, csCodeRank, csCodeTypeRank, csKpiOf, csPlatIsAll, csRecvTrend, csRowsOf, csTypeRank, csTypeSubRank,
-  type CsAgentRow, type CsCodeTypeRow, type CsFilter,
+  CS_BOARD_COMPANIES, CS_BOARD_GROUPS, CS_DAY_LABELS, CS_FILTER_ALL, CS_PLAT_OPTIONS, CS_RANGE_FULL, CS_RTYPE_OPTIONS,
+  CS_TREND_COLORS, CS_TREND_SCOPES,
+  csAgentSessions, csCodeRank, csCodeTypeRank, csCompanyRank, csPlatIsAll, csRecvTrend, csRowsOf, csTypeRank, csTypeSubRank,
+  type CsAgentRow, type CsCodeTypeRow, type CsFilter, type CsTagMetrics, type CsTrendScope,
 } from './qcCsData';
 import { PROBLEM_TYPE_COLOR, type DateRange } from './qcCenterData';
 import { patchOnlineSession, type AfterJump } from './qcOnlineData';
@@ -27,24 +31,113 @@ const props = defineProps<{ sub: 'board' | 'list'; onPickAfter?: (seed: AfterJum
 /* 两级＝客服监控下两个二级路由（接待看板/接待明细）：壳层传入 sub，页内切换经 onNav 回写（侧栏高亮跟随） */
 const tier = computed(() => props.sub);
 const f = ref<CsFilter>({ ...CS_FILTER_ALL, cos: [], range: { ...CS_RANGE_FULL } });
+const cloneFilter = (x: CsFilter): CsFilter => ({ ...x, cos: [...x.cos], range: { ...x.range } });
+/* 明细筛选＝草稿 draft＋已应用 applied：控件只改草稿，点「查询」才提交生效（手动查询交互）；看板仍即时读 f。
+   进入明细时从 f 克隆（承接看板条件与组别卡「明细」预填），离开回看板再进入则重新承接 */
+const draft = ref<CsFilter>(cloneFilter(f.value));
+const applied = ref<CsFilter>(cloneFilter(f.value));
+/* 返回看板即复位明细专属的公司/组别条件：看板「各公司打标数据」恒为全量总览，不被明细钻取残留条件过滤成单公司 */
+watch(tier, (t) => {
+  if (t === 'board') { f.value.cos = []; f.value.grp = ''; }
+  else { draft.value = cloneFilter(f.value); applied.value = cloneFilter(f.value); }
+});
 
 /* ---------- 看板 ---------- */
-const rows = computed(() => csRowsOf(f.value));
-const kpi = computed(() => csKpiOf(rows.value));
-const recvTrend = computed(() => csRecvTrend(f.value));
+/* 明细行取「已应用」筛选 applied：点查询才生效；看板各卡仍即时读 f */
+const rows = computed(() => csRowsOf(applied.value));
+/* 售后接待趋势口径：全部（默认）/静默/非静默；即时随看板 f 与本口径重算（两折线＋打标率柱） */
+const trendScope = ref<CsTrendScope>('all');
+const recvTrend = computed(() => csRecvTrend(f.value, trendScope.value));
+const trendBars = computed(() => ({ name: '打标率', color: CS_TREND_COLORS['打标率'], points: recvTrend.value.rate }));
+/* 各公司打标数据：合计横幅＋每行两公司复合卡阵（白底描边，点公司下钻组别）＋右侧占比饼图；接待会话数＋无需打标＋非静默打标·未打标（数·率同置）＋静默打标，
+   非静默打标率分母＝接待会话数−无需打标会话数；合计横幅承接原「客服指标总览」聚合口径与钻取 */
+const companyRank = computed(() => csCompanyRank(f.value));
+const companyTotal = computed(() => {
+  const list = companyRank.value;
+  const sessions = list.reduce((s, c) => s + c.sessions, 0);
+  const noNeed = list.reduce((s, c) => s + c.noNeed, 0);
+  const taggedNonSilent = list.reduce((s, c) => s + c.taggedNonSilent, 0);
+  const silentTotal = list.reduce((s, c) => s + c.silentTotal, 0);
+  const taggedSilent = list.reduce((s, c) => s + c.taggedSilent, 0);
+  const denom = sessions - noNeed;
+  const untaggedNonSilent = denom - taggedNonSilent;
+  return {
+    sessions, noNeed, taggedNonSilent, untaggedNonSilent, silentTotal, taggedSilent,
+    rateNonSilent: denom ? Math.round((taggedNonSilent / denom) * 1000) / 10 : 0,
+    rateUntaggedNonSilent: denom ? Math.round((untaggedNonSilent / denom) * 1000) / 10 : 0,
+    rateSilent: silentTotal ? Math.round((taggedSilent / silentTotal) * 1000) / 10 : 0,
+  };
+});
+const CO_COLORS = ['#4f7cff', '#f2555f', '#722ed1', '#13c2c2', '#fa8c16', '#52c41a', '#eb2f96', '#faad14', '#2f54eb', '#a0d911'];
+const companyColor = (n: string) => CO_COLORS[CS_BOARD_COMPANIES.indexOf(n)] ?? '#4f7cff';
+/* 指标看板下钻：默认＝合计卡＋各公司卡；点公司卡下钻其组别卡阵（标题返回钮，语言同客服标签数据大类→小类）；筛选变化复位 */
+const companyDetail = ref<string | null>(null);
+const coSearch = ref('');
+const drilledCompany = computed(() => companyRank.value.find((c) => c.company === companyDetail.value) ?? null);
+const drillCompany = (name: string) => { companyDetail.value = name; coSearch.value = ''; };
+const backToCompanies = () => { companyDetail.value = null; coSearch.value = ''; };
+const totalAgents = computed(() => companyRank.value.reduce((s, c) => s + c.agents, 0));
+/* 统一卡片描述：合计卡（isTotal，不可下钻）＋公司卡（drill＝公司名）/组别卡（叶子）；每卡共用会话数 headline＋静默·非静默打标数/率 2×2 统计瓦 */
+interface CoCard { key: string; name: string; meta: string; color: string | null; isTotal: boolean; drill: string | null; m: CsTagMetrics }
+const coCards = computed<CoCard[]>(() => {
+  const dc = drilledCompany.value;
+  if (dc) {
+    const head: CoCard = { key: 'sum', name: '合计', meta: `${dc.company} · ${dc.groups.length} 组`, color: null, isTotal: true, drill: null, m: dc };
+    return [head, ...dc.groups.map((g, gi): CoCard => ({ key: g.group, name: g.group, meta: `关联客服 ${g.agents} 人`, color: CO_COLORS[gi % CO_COLORS.length], isTotal: false, drill: null, m: g }))];
+  }
+  const head: CoCard = { key: 'sum', name: '合计', meta: `${companyRank.value.length} 公司 · 关联客服 ${totalAgents.value} 人`, color: null, isTotal: true, drill: null, m: { ...companyTotal.value, agents: totalAgents.value } };
+  return [head, ...companyRank.value.map((c): CoCard => ({ key: c.company, name: c.company, meta: `关联客服 ${c.agents} 人 · ${c.groups.length} 组`, color: companyColor(c.company), isTotal: false, drill: c.company, m: c }))];
+});
+/* 卡阵搜索：按名称模糊过滤可见公司/组别卡（合计横幅与右侧饼图恒为全量聚合，不受搜索影响）；配合限高内滚动支撑十公司浏览 */
+const coStripCards = computed(() => {
+  const kw = coSearch.value.trim();
+  const list = coCards.value.slice(1);
+  return kw ? list.filter((c) => c.name.includes(kw)) : list;
+});
+/* 右侧公司占比饼图：环形饼直标各公司/组别某指标占合计的份额（图例带数值·占比），指标可切换；
+   恒取全量（不受卡阵搜索影响，与合计横幅同口径）；随下钻态切换公司→组别；公司扇区/图例可点下钻，组别态退化为图例显隐 */
+const CO_PIE_METRICS = [
+  { key: 'sessions', label: '售后会话数' },
+  { key: 'taggedNonSilent', label: '非静默打标数' },
+  { key: 'untaggedNonSilent', label: '非静默未打标数' },
+  { key: 'taggedSilent', label: '静默打标数' },
+  { key: 'noNeed', label: '无需打标会话数' },
+] as const;
+type CoPieMetricKey = (typeof CO_PIE_METRICS)[number]['key'];
+const coPieMetric = ref<CoPieMetricKey>('sessions');
+const coPieMetricOpts = CO_PIE_METRICS.map((m) => m.label);
+const coPieMetricLabel = computed(() => CO_PIE_METRICS.find((m) => m.key === coPieMetric.value)?.label ?? '售后会话数');
+const setPieMetric = (label: string) => { const m = CO_PIE_METRICS.find((x) => x.label === label); if (m) coPieMetric.value = m.key; };
+const coPieItems = computed(() => coCards.value.slice(1)
+  .map((c) => ({ label: c.name, value: c.m[coPieMetric.value], color: c.color ?? '#4f7cff' }))
+  .sort((a, b) => b.value - a.value || (a.label < b.label ? -1 : 1)));
+const pieDrill = (label: string) => { const card = coCards.value.slice(1).find((c) => c.name === label); if (card?.drill) drillCompany(card.drill); };
+/* 组别卡右上悬浮「明细」：代入当前下钻公司＋该组别跳接待明细列表（公司/组别两条件在列表可见可改，行数与卡片接待会话数对账相等） */
+const pickListDetail = (card: CoCard) => {
+  const co = companyDetail.value;
+  f.value.cos = co ? [co] : [];
+  f.value.grp = card.name;
+  props.onNav?.('list');
+};
 /* 总览卡/类型卡/编码行点击：代入对应条件跳售后列表。看板与列表同一售后单池实测口径，
    会话卡带「非静默售后」（静默＝无会话，故非静默＝有会话，条件在列表可见可改）、打标卡带打标态、
-   类型/编码卡带「客服标签」来源（+当前平台），列表计数与看板数值逐一对账相等 */
+   类型/编码卡带「客服标签」来源（+当前平台）；静默单承接打标不入会话口径，故钻取恒带「非静默售后」保计数对账相等 */
 const jumpBase = () => (csPlatIsAll(f.value.plat) ? {} : { platform: f.value.plat });
 const pickSessions = () => props.onPickAfter?.({ ...jumpBase(), silent: '非静默售后' });
-const pickTagged = (tagged: string) => props.onPickAfter?.({ ...jumpBase(), tagged });
+const pickTagged = (tagged: string) => props.onPickAfter?.({ ...jumpBase(), tagged, silent: '非静默售后' });
+/* 无需打标口径悬浮提示：合计横幅标签旁 info icon，悬浮出气泡（.qc-seg-tip 语言） */
+const noNeedTip = ref<{ x: number; y: number } | null>(null);
+const openNoNeedTip = (e: MouseEvent) => {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  noNeedTip.value = { x: rect.left + rect.width / 2, y: rect.top - 8 };
+};
 
 /* ---------- 打标排行看板：编码 TOP10 行式 / 问题类型卡片栅格；点击代入售后单查询条件跳转 ---------- */
 const codeRank = computed(() => csCodeRank(f.value, 10));
 const typeRank = computed(() => csTypeRank(f.value));
 const typeColor = (t: string) => PROBLEM_TYPE_COLOR[t] ?? '#4f7cff';
-const pickCode = (code: string) => props.onPickAfter?.({ ...jumpBase(), kw: code, src: '客服标签' });
-const pickType = (type: string) => props.onPickAfter?.({ ...jumpBase(), ptype: type, src: '客服标签' });
+const pickCode = (code: string) => props.onPickAfter?.({ ...jumpBase(), kw: code, src: '客服标签', silent: '非静默售后' });
+const pickType = (type: string) => props.onPickAfter?.({ ...jumpBase(), ptype: type, src: '客服标签', silent: '非静默售后' });
 const typeTotal = computed(() => typeRank.value.reduce((s, r) => s + r.count, 0));
 
 /* 大类/小类下钻（2026-11-13 用户指令恢复）：默认大类卡阵，点大类卡下钻其小类卡阵（标题＝返回钮+大类名）；
@@ -54,7 +147,7 @@ const subRank = computed(() => (typeDetail.value ? csTypeSubRank(f.value, typeDe
 const subTotal = computed(() => subRank.value.reduce((s, r) => s + r.count, 0));
 const pickSub = (sub: string) => {
   if (!typeDetail.value) return;
-  props.onPickAfter?.({ ...jumpBase(), ptype: typeDetail.value, sub, src: '客服标签' });
+  props.onPickAfter?.({ ...jumpBase(), ptype: typeDetail.value, sub, src: '客服标签', silent: '非静默售后' });
 };
 
 /* 编码排行展开：行首 caret 展开该编码下问题类型数量与占比（子行语言同图二小类行）；点子行代入编码+类型跳售后单 */
@@ -68,8 +161,8 @@ const codeTypeMap = computed(() => {
   return m;
 });
 const codeTypesOf = (code: string) => codeTypeMap.value.get(code) ?? [];
-const pickCodeType = (code: string, type: string) => props.onPickAfter?.({ ...jumpBase(), kw: code, ptype: type, src: '客服标签' });
-watch(f, () => { codeOpen.value = []; typeDetail.value = null; }, { deep: true });
+const pickCodeType = (code: string, type: string) => props.onPickAfter?.({ ...jumpBase(), kw: code, ptype: type, src: '客服标签', silent: '非静默售后' });
+watch(f, () => { codeOpen.value = []; typeDetail.value = null; companyDetail.value = null; coSearch.value = ''; }, { deep: true });
 /* 子行平台堆叠条：段色同平台口径；整条悬浮出气泡（.qc-seg-tip 语言同图二模块）一次列出该类型各平台次数与占比 */
 const CS_PLAT_COLORS: Record<string, string> = {
   天猫: '#f2555f', 拼多多: '#ff9f43', 抖音: '#5b6472', 京东: '#4f7cff', 淘宝: '#9b6bff', 快手: '#2ec7a5',
@@ -85,13 +178,13 @@ const openTypeTip = (e: MouseEvent, t: CsCodeTypeRow) => {
   };
 };
 
-/* ---------- 二级列表：窗口累计口径；多重条件排序＝售后会话数列头直切＋打标统计列头指标气泡（已打标/未打标/打标率），三态循环同店铺列表 ---------- */
-type CsSortKey = 'sessions' | 'tagged' | 'untagged' | 'rate';
-const CS_TAG_SORT_METRICS: { key: CsSortKey; label: string }[] = [
-  { key: 'tagged', label: '已打标' },
-  { key: 'untagged', label: '未打标' },
-  { key: 'rate', label: '打标率' },
-];
+/* ---------- 二级列表：窗口累计口径；售后数据/标签数据两复合列各挂指标气泡（列头点击出浮层选指标＋升降序），三态循环同店铺列表 ---------- */
+type CsSortKey = 'silent' | 'sessions' | 'noNeed' | 'silentTagged' | 'silentRate' | 'tagged' | 'rate';
+type CsSortCol = 'data' | 'tag';
+const CS_SORT_GROUPS: Record<CsSortCol, { key: CsSortKey; label: string }[]> = {
+  data: [{ key: 'silent', label: '静默' }, { key: 'sessions', label: '非静默' }, { key: 'noNeed', label: '无需打标' }],
+  tag: [{ key: 'silentTagged', label: '静默打标数' }, { key: 'silentRate', label: '静默打标率' }, { key: 'tagged', label: '非静默打标数' }, { key: 'rate', label: '非静默打标率' }],
+};
 const sortDim = ref<CsSortKey | null>('sessions');
 const sortDir = ref<'desc' | 'asc'>('desc');
 const toggleSort = (k: CsSortKey) => {
@@ -104,19 +197,27 @@ const toggleSort = (k: CsSortKey) => {
 const setSort = (k: CsSortKey, desc: boolean) => { sortDim.value = k; sortDir.value = desc ? 'desc' : 'asc'; page.value = 1; };
 const clearSort = () => { sortDim.value = null; sortDir.value = 'desc'; page.value = 1; };
 const sortState = (k: CsSortKey | null): 'none' | 'desc' | 'asc' => (!k || sortDim.value !== k ? 'none' : sortDir.value);
-/* 打标统计列当前排序指标：未排序或排序键不属于本列时为 null（列头灰双箭、气泡无选中项） */
-const tagMetric = computed(() => (sortDim.value && CS_TAG_SORT_METRICS.some((m) => m.key === sortDim.value) ? sortDim.value : null));
-const openPick = ref(false);
-const onPickMetric = (k: CsSortKey) => { toggleSort(k); openPick.value = false; };
+/* 各 scope 列当前排序指标：未排序或排序键不属于本列时为 null（列头灰双箭、气泡无选中项） */
+const colMetric = (c: CsSortCol): CsSortKey | null => (sortDim.value && CS_SORT_GROUPS[c].some((m) => m.key === sortDim.value) ? sortDim.value : null);
+const openPickCol = ref<CsSortCol | null>(null);
+const onPickMetric = (k: CsSortKey) => { toggleSort(k); openPickCol.value = null; };
 const onPickDir = (k: CsSortKey, desc: boolean) => {
   if (sortDim.value === k && sortDir.value === (desc ? 'desc' : 'asc')) clearSort();
   else setSort(k, desc);
-  openPick.value = false;
+  openPickCol.value = null;
 };
-const onPickDoc = (e: MouseEvent) => { if (openPick.value && !(e.target as Element).closest('.qc-pick-th')) openPick.value = false; };
+const onPickDoc = (e: MouseEvent) => { if (openPickCol.value && !(e.target as Element).closest('.qc-pick-th')) openPickCol.value = null; };
 onMounted(() => document.addEventListener('mousedown', onPickDoc));
 onBeforeUnmount(() => document.removeEventListener('mousedown', onPickDoc));
-const sortVal = (r: CsAgentRow, k: CsSortKey): number => (k === 'sessions' ? r.sessions : k === 'tagged' ? r.tagged : k === 'untagged' ? r.untagged : r.rate);
+const sortVal = (r: CsAgentRow, k: CsSortKey): number => ({
+  silent: r.silent,
+  sessions: r.sessions,
+  noNeed: r.noNeed,
+  silentTagged: r.silentTagged,
+  silentRate: r.silentRate,
+  tagged: r.tagged,
+  rate: r.rate,
+}[k]);
 const listRows = computed(() => {
   const k = sortDim.value;
   if (!k) return rows.value.slice();
@@ -141,11 +242,20 @@ const onJump = () => {
   if (!Number.isNaN(n)) page.value = Math.min(Math.max(1, n), pageCount.value);
   jumpVal.value = String(page.value);
 };
-watch(f, () => { page.value = 1; jumpVal.value = '1'; }, { deep: true });
+watch(applied, () => { page.value = 1; jumpVal.value = '1'; }, { deep: true });
 watch(page, (v) => { jumpVal.value = String(v); });
 
-/* ---------- 操作列「关联售后单」：代入客服名称跳售后列表查询（不弹窗） ---------- */
-const pickAgent = (row: CsAgentRow) => props.onPickAfter?.({ ...jumpBase(), agent: row.name, silent: '非静默售后' });
+/* ---------- 接待明细公司/组别筛选：同看板10公司维度（公司单选＋组别随公司联动），与看板组别卡「明细」代入条件同源；控件写草稿 draft，点查询提交 applied ---------- */
+const coOptions = ['全部', ...CS_BOARD_COMPANIES];
+const coSelVal = computed(() => draft.value.cos[0] ?? '全部');
+const onCoSel = (v: string) => { draft.value.cos = v === '全部' ? [] : [v]; draft.value.grp = ''; };
+const grpOptions = computed(() => ['全部', ...(coSelVal.value === '全部' ? Object.values(CS_BOARD_GROUPS).flat() : (CS_BOARD_GROUPS[coSelVal.value] ?? []))]);
+const onGrpSel = (v: string) => { draft.value.grp = v === '全部' ? '' : v; };
+/* 查询：把草稿条件提交为已应用，列表据此刷新并回到第 1 页 */
+const runQuery = () => { applied.value = cloneFilter(draft.value); };
+
+/* ---------- 操作列「关联售后单」：代入客服名称跳售后列表查询（不弹窗）；平台取已应用 applied.plat，与当前查询结果一致 ---------- */
+const pickAgent = (row: CsAgentRow) => props.onPickAfter?.({ ...(csPlatIsAll(applied.value.plat) ? {} : { platform: applied.value.plat }), agent: row.name, silent: '非静默售后' });
 
 /* ---------- 操作列「查看会话」：开该客服接待会话的聊天记录（会话源同售后列表，左栏可同编码切换） ---------- */
 const csSess = ref<{ name: string; id: string } | null>(null);
@@ -161,23 +271,11 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
   <div class="qc-ss-page qc-cs-page">
     <!-- 一级：客服指标看板 -->
     <div v-if="tier === 'board'" class="qc-rv-ov">
-      <!-- 页标题行：左标题＋右整排查询条件（公司/客服/平台/接待类型）＋时间范围日历区间（2026-11-15 用户指令：查询条件整排置页头行右端，指针落点＝时间范围左侧） -->
+      <!-- 页标题行：左标题＋右查询条件（平台/接待类型）＋时间范围日历区间（公司/客服姓名条件已下线，改由总览下方「各公司打标数据」横向呈现各公司） -->
       <div class="qc-cs-topbar">
         <div class="qc-cs-page-title">接待看板</div>
         <div class="qc-cs-topbar-right">
           <div class="qc-rv-ov-tools qc-cs-ov-tools">
-            <QcCompanyShuttle class-name="sg-select qc-cs-cos-sel" :value="f.cos" @change="(v: string[]) => (f.cos = v)" />
-            <span class="sg-inputwrap qc-cs-agent-sel">
-              <input
-                class="sg-input"
-                placeholder="输入客服姓名搜索"
-                :value="f.agent"
-                @input="f.agent = ($event.target as HTMLInputElement).value"
-              >
-              <button v-if="f.agent" type="button" class="sg-clear" title="清除" @click="f.agent = ''">
-                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" /><path d="m9 9 6 6M15 9l-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" /></svg>
-              </button>
-            </span>
             <BubbleSelect class-name="sg-select qc-cs-plat-sel" :value="f.plat" :options="CS_PLAT_OPTIONS" @change="(v: string) => (f.plat = v)" />
             <BubbleSelect class-name="sg-select qc-cs-rt-sel" :value="f.rtype" :options="CS_RTYPE_OPTIONS" @change="(v: string) => (f.rtype = v)" />
           </div>
@@ -185,31 +283,91 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
         </div>
       </div>
       <div class="qc-ov-panel">
-        <div class="qc-sec-head">
-          <div class="qc-sec-title">客服指标总览</div>
-        </div>
-        <div class="qc-flat-grid cols-4">
-          <div class="flat-card clickable" title="当前筛选下客服接待的售后会话总数 · 点击查看对应售后单" @click="pickSessions">
-            <div class="k">售后接待会话数</div>
-            <div class="v">{{ kpi.sessions.toLocaleString() }}</div>
-          </div>
-          <div class="flat-card clickable" title="售后接待会话中客服已完成打标的会话数 · 点击查看对应售后单" @click="pickTagged('已打标')">
-            <div class="k">已打标会话数</div>
-            <div class="v qc-cs-kpi-v" style="color: var(--color-primary)">
-              {{ kpi.tagged.toLocaleString() }}
-              <span class="qc-cs-kpi-agents" title="当前筛选下有已打标会话的客服人数">关联客服<b>{{ kpi.taggedAgents }}</b>人</span>
+        <!-- 各公司打标数据：合计横幅（承接原客服指标总览聚合与钻取）＋每行两公司复合卡阵（搜索＋限高内滚动，十公司可浏览）＋右侧公司占比饼图；点公司卡/扇区下钻组别 -->
+        <div class="qc-cs-company">
+          <div class="qc-sec-head co-head">
+            <div class="qc-sec-title qc-cs-type-title">
+              <template v-if="companyDetail">
+                <button type="button" class="qc-detail-back" title="返回全部公司" @click="backToCompanies">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 6l-6 6 6 6" /></svg>
+                </button>
+                <b class="qc-detail-name">{{ companyDetail }}</b>
+              </template>
+              <template v-else>各公司打标数据</template>
             </div>
+            <span class="co-search">
+              <svg class="co-search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.2-3.2" /></svg>
+              <input v-model="coSearch" class="co-search-input" :placeholder="companyDetail ? '搜索组别' : '搜索公司'">
+              <button v-if="coSearch" type="button" class="co-search-clear" title="清除搜索" @click="coSearch = ''">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </span>
           </div>
-          <div class="flat-card clickable" title="售后接待会话中尚未打标的会话数 · 点击查看对应售后单" @click="pickTagged('未打标')">
-            <div class="k">未打标会话数</div>
-            <div class="v qc-cs-kpi-v" style="color: #f0a02c">
-              {{ kpi.untagged.toLocaleString() }}
-              <span class="qc-cs-kpi-agents" title="当前筛选下有未打标会话的客服人数">关联客服<b>{{ kpi.untaggedAgents }}</b>人</span>
+          <div class="co-sum">
+            <span class="co-sum-id">
+              <b class="co-sum-name">合计<span class="co-total-badge">全部</span></b>
+              <span class="co-sum-meta">{{ coCards[0].meta }}</span>
+            </span>
+            <span class="co-m co-m-sess co-m-click" title="当前筛选下客服接待的售后会话总数 · 点击查看对应售后单" @click="pickSessions"><i>售后会话数</i><b>{{ coCards[0].m.sessions.toLocaleString() }}</b></span>
+            <span class="co-m"><span class="co-m-lb"><i>无需打标会话数</i><span class="co-noneed-ico" @mouseenter="openNoNeedTip" @mouseleave="noNeedTip = null"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 8h.01" /></svg></span></span><b class="co-noneed">{{ coCards[0].m.noNeed.toLocaleString() }}</b></span>
+            <span class="co-m co-m-click" title="非静默接待中客服已完成打标的会话数 · 点击查看对应售后单" @click="pickTagged('已打标')"><i>非静默打标数</i><b>{{ coCards[0].m.taggedNonSilent.toLocaleString() }}</b></span>
+            <span class="co-m co-m-rate co-m-click" title="非静默打标率 = 非静默打标数 ÷（售后会话数 − 无需打标会话数）· 点击查看对应售后单" @click="pickSessions"><i>非静默打标率</i><b class="co-rate-non">{{ coCards[0].m.rateNonSilent.toFixed(1) }}%</b><span class="co-bar co-bar-non"><i :style="{ width: coCards[0].m.rateNonSilent + '%' }" /></span></span>
+            <span class="co-m co-m-silent-start" :title="`静默售后单量 ${coCards[0].m.silentTotal.toLocaleString()} · 承接公司主动打标 ${coCards[0].m.taggedSilent.toLocaleString()}`"><i>静默打标数</i><b>{{ coCards[0].m.taggedSilent.toLocaleString() }}</b></span>
+            <span class="co-m co-m-rate" title="静默打标率 = 静默打标数 ÷ 静默售后单量"><i>静默打标率</i><b class="co-rate-silent">{{ coCards[0].m.rateSilent.toFixed(1) }}%</b><span class="co-bar"><i :style="{ width: coCards[0].m.rateSilent + '%' }" /></span></span>
+          </div>
+          <div class="co-body">
+            <!-- 左：每行两公司复合卡（收紧）；打标/未打标各自「数·率」同格并置＋占比条；点公司卡下钻组别 -->
+            <div class="co-cards">
+              <div
+                v-for="card in coStripCards"
+                :key="card.key"
+                class="co-card"
+                :class="{ 'co-card-drill': card.drill }"
+                :title="card.drill ? `点击查看「${card.name}」各组打标数据` : `${card.name} · 打标指标`"
+                @click="card.drill && drillCompany(card.drill)"
+              >
+                <div class="co-card-head">
+                  <i v-if="card.color" class="co-dot" :style="{ background: card.color }" />
+                  <b class="co-card-name">{{ card.name }}</b>
+                  <span class="co-card-meta">{{ card.meta }}</span>
+                  <span v-if="card.drill" class="co-card-go">各组
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+                  </span>
+                  <a v-else class="co-card-detail" title="带入公司＋组别查看接待明细" @click.stop="pickListDetail(card)">明细</a>
+                </div>
+                <div class="co-card-base">
+                  <span class="co-m co-m-sess"><i>售后会话数</i><b>{{ card.m.sessions.toLocaleString() }}</b></span>
+                  <span class="co-m" title="无需打标会话数 · 豁免打标，已从非静默打标率分母排除"><i>无需打标</i><b class="co-noneed">{{ card.m.noNeed.toLocaleString() }}</b></span>
+                </div>
+                <div class="co-card-pair">
+                  <span class="co-cell" title="非静默＝有会话接待售后单 · 客服已打标会话数；率＝打标数 ÷（售后会话数 − 无需打标）">
+                    <i>非静默打标</i>
+                    <span class="co-cell-v"><b>{{ card.m.taggedNonSilent.toLocaleString() }}</b><em class="co-rate-non">{{ card.m.rateNonSilent.toFixed(1) }}%</em></span>
+                    <span class="co-bar co-bar-non"><i :style="{ width: card.m.rateNonSilent + '%' }" /></span>
+                  </span>
+                  <span class="co-cell" title="非静默未打标＝需打标会话中尚未打标；率＝未打标数 ÷（售后会话数 − 无需打标）">
+                    <i>非静默未打标</i>
+                    <span class="co-cell-v"><b>{{ card.m.untaggedNonSilent.toLocaleString() }}</b><em class="co-rate-un">{{ card.m.rateUntaggedNonSilent.toFixed(1) }}%</em></span>
+                    <span class="co-bar co-bar-un"><i :style="{ width: card.m.rateUntaggedNonSilent + '%' }" /></span>
+                  </span>
+                </div>
+                <div class="co-card-foot" :title="`静默售后单量 ${card.m.silentTotal.toLocaleString()} · 承接公司主动打标 ${card.m.taggedSilent.toLocaleString()}`">
+                  <i>静默打标</i>
+                  <b>{{ card.m.taggedSilent.toLocaleString() }}</b>
+                  <em class="co-rate-silent">{{ card.m.rateSilent.toFixed(1) }}%</em>
+                  <span class="co-bar co-bar-silent"><i :style="{ width: card.m.rateSilent + '%' }" /></span>
+                </div>
+              </div>
+              <div v-if="!coStripCards.length" class="co-cards-empty">未找到匹配的{{ companyDetail ? '组别' : '公司' }}，请调整搜索关键词</div>
             </div>
-          </div>
-          <div class="flat-card clickable" title="已打标会话数 ÷ 售后接待会话数 · 点击查看对应售后单" @click="pickSessions">
-            <div class="k">客服打标率</div>
-            <div class="v">{{ kpi.rate.toFixed(1) }}<span class="dept-pct">%</span></div>
+            <!-- 右：公司占比饼图（环形＋图例直标数值·占比），指标可切换；恒取全量（不受卡阵搜索影响），公司扇区/图例可点下钻组别 -->
+            <div class="co-pie">
+              <div class="co-pie-head">
+                <span class="co-pie-title">{{ companyDetail ? '组别占比' : '公司占比' }}</span>
+                <BubbleSelect class-name="sg-select co-pie-sel" :options="coPieMetricOpts" :value="coPieMetricLabel" @change="setPieMetric" />
+              </div>
+              <PieChart :items="coPieItems" :drillable="!companyDetail" :on-drill="pieDrill" :total-label="coPieMetricLabel" show-value value-unit="" />
+            </div>
           </div>
         </div>
 
@@ -252,8 +410,17 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
           <div class="qc-cs-trend">
             <div class="qc-sec-head">
               <div class="qc-sec-title">售后接待趋势</div>
+              <div class="qc-range-toggle qc-cs-scope">
+                <button
+                  v-for="s in CS_TREND_SCOPES"
+                  :key="s.key"
+                  type="button"
+                  :class="trendScope === s.key ? 'active' : ''"
+                  @click="trendScope = s.key"
+                >{{ s.label }}</button>
+              </div>
             </div>
-            <ProblemTrendChart :labels="CS_DAY_LABELS" :series="recvTrend" :height="560" :area="false" fine />
+            <ProblemTrendChart :labels="CS_DAY_LABELS" :series="recvTrend.series" :bars="trendBars" :height="560" :area="false" fine />
           </div>
           <div class="qc-cs-rank">
             <div class="qc-sec-head">
@@ -318,7 +485,11 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
         <div class="sg-grid">
           <div class="sg-field">
             <label>公司</label>
-            <QcCompanyShuttle class-name="sg-select" :value="f.cos" @change="(v: string[]) => (f.cos = v)" />
+            <BubbleSelect class-name="sg-select" :value="coSelVal" :options="coOptions" @change="onCoSel" />
+          </div>
+          <div class="sg-field">
+            <label>组别</label>
+            <BubbleSelect class-name="sg-select" :value="draft.grp || '全部'" :options="grpOptions" @change="onGrpSel" />
           </div>
           <div class="sg-field">
             <label>客服</label>
@@ -326,21 +497,24 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
               <input
                 class="sg-input"
                 placeholder="输入客服姓名搜索"
-                :value="f.agent"
-                @input="f.agent = ($event.target as HTMLInputElement).value"
+                :value="draft.agent"
+                @input="draft.agent = ($event.target as HTMLInputElement).value"
               >
-              <button v-if="f.agent" type="button" class="sg-clear" title="清除" @click="f.agent = ''">
+              <button v-if="draft.agent" type="button" class="sg-clear" title="清除" @click="draft.agent = ''">
                 <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" /><path d="m9 9 6 6M15 9l-6 6" stroke="#fff" stroke-width="2" stroke-linecap="round" /></svg>
               </button>
             </span>
           </div>
           <div class="sg-field">
             <label>平台</label>
-            <BubbleSelect class-name="sg-select" :value="f.plat" :options="CS_PLAT_OPTIONS" @change="(v: string) => (f.plat = v)" />
+            <BubbleSelect class-name="sg-select" :value="draft.plat" :options="CS_PLAT_OPTIONS" @change="(v: string) => (draft.plat = v)" />
           </div>
           <div class="sg-field">
             <label>接待类型</label>
-            <BubbleSelect class-name="sg-select" :value="f.rtype" :options="CS_RTYPE_OPTIONS" @change="(v: string) => (f.rtype = v)" />
+            <BubbleSelect class-name="sg-select" :value="draft.rtype" :options="CS_RTYPE_OPTIONS" @change="(v: string) => (draft.rtype = v)" />
+          </div>
+          <div class="sg-field sg-field-action">
+            <button type="button" class="sg-query-btn" @click="runQuery">查询</button>
           </div>
         </div>
       </div>
@@ -349,13 +523,18 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
           <tr>
             <th>客服名称</th>
             <th>组别</th>
-            <th>公司</th>
-            <SortTh label="售后会话数" :state="sortState('sessions')" @sort="toggleSort('sessions')" />
-            <SortTh class="qc-pick-th" label="打标统计" :state="sortState(tagMetric)" @sort="openPick = !openPick">
-              <span v-if="openPick" class="qc-sort-pick-menu">
+            <SortTh
+              v-for="col in (['data', 'tag'] as const)" :key="col"
+              class="qc-pick-th"
+              :label="col === 'data' ? '售后数据' : '标签数据'"
+              :state="sortState(colMetric(col))"
+              @sort="openPickCol = openPickCol === col ? null : col"
+            >
+              <span v-if="col === 'tag'" class="qc-cs-tag-hint">打标数／打标率</span>
+              <span v-if="openPickCol === col" class="qc-sort-pick-menu">
                 <span
-                  v-for="m in CS_TAG_SORT_METRICS" :key="m.key"
-                  class="qc-sort-pick-opt" :class="{ active: m.key === tagMetric }"
+                  v-for="m in CS_SORT_GROUPS[col]" :key="m.key"
+                  class="qc-sort-pick-opt" :class="{ active: m.key === colMetric(col) }"
                   @click.stop="onPickMetric(m.key)"
                 >
                   {{ m.label }}
@@ -364,7 +543,7 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
                     <span class="qc-dir-txt" :class="{ on: sortState(m.key) === 'desc' }" @click.stop="onPickDir(m.key, true)">降序</span>
                   </span>
                 </span>
-                <span v-if="sortState(tagMetric) !== 'none'" class="qc-sort-pick-clear" @click.stop="clearSort(); openPick = false">清除排序</span>
+                <span v-if="sortState(colMetric(col)) !== 'none'" class="qc-sort-pick-clear" @click.stop="clearSort(); openPickCol = null">清除排序</span>
               </span>
             </SortTh>
             <th>操作</th>
@@ -378,15 +557,22 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
               <div class="qc-cs-sub">{{ r.rtype }}</div>
             </td>
             <td class="qc-cs-cell">{{ r.group }}</td>
-            <td>
-              <div class="qc-cs-name">{{ r.c2 }}</div>
-              <div class="qc-cs-sub">{{ r.c3 }}</div>
+            <td class="qc-cs-info qc-cs-sess">
+              <div title="静默接待会话数（买家发起售后但未发言，仍挂接待客服）"><span class="lb">静默</span><b>{{ r.silent.toLocaleString() }}</b></div>
+              <div title="非静默接待会话数（买家有发言的售后接待会话）"><span class="lb">非静默</span><b>{{ r.sessions.toLocaleString() }}</b></div>
+              <div title="无需打标会话数（非静默中豁免打标，已从打标率分母排除）"><span class="lb">无需打标</span><b>{{ r.noNeed.toLocaleString() }}</b></div>
             </td>
-            <td class="qc-cs-cell">{{ r.sessions.toLocaleString() }}</td>
-            <td class="qc-cs-info">
-              <div><span class="lb">已打标</span>{{ r.tagged.toLocaleString() }}</div>
-              <div><span class="lb">未打标</span>{{ r.untagged.toLocaleString() }}</div>
-              <div><span class="lb">打标率</span>{{ r.rate.toFixed(1) }}%</div>
+            <td class="qc-cs-info qc-cs-tag">
+              <div class="qc-cs-tag-row" title="静默售后：打标数与打标率（率＝静默打标数÷静默会话数，静默无无需打标）">
+                <span class="scope">静默</span>
+                <b class="cnt">{{ r.silentTagged.toLocaleString() }}</b>
+                <b class="rt rt-silent">{{ r.silentRate.toFixed(1) }}%</b>
+              </div>
+              <div class="qc-cs-tag-row" title="非静默售后：打标数与打标率（率＝非静默打标数÷（非静默会话数−无需打标））">
+                <span class="scope">非静默</span>
+                <b class="cnt">{{ r.tagged.toLocaleString() }}</b>
+                <b class="rt rt-non">{{ r.rate.toFixed(1) }}%</b>
+              </div>
             </td>
             <td class="qc-rv-op">
               <div class="qc-op-col">
@@ -396,7 +582,7 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
             </td>
           </tr>
           <tr v-if="!listRows.length">
-            <td colspan="6">
+            <td colspan="5">
               <div class="sg-empty-wrap">
                 <div class="sg-empty-icon">◌</div>
                 <div>暂无数据，请调整筛选条件</div>
@@ -434,6 +620,7 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
         <span class="pc">{{ it.pct }}</span>
       </span>
     </div>
+    <div v-if="noNeedTip" class="qc-seg-tip qc-noneed-tip" :style="{ left: `${noNeedTip.x}px`, top: `${noNeedTip.y}px` }">因特殊原因导致无法打标的会话数据，打标率计算时，会排除该项</div>
   </Teleport>
   <ChatFullModal
     v-if="csSess && csSessData"
@@ -457,39 +644,173 @@ const onCsSessHits = (id: string, hits: ChatHit[]) => patchOnlineSession(id, hit
 /* 离开 .qc-sec-head 后失去其 32px/8 圆角压缩规格（基础 .sg-select 为 40px/10 圆角），页内镜像同规格保证与时间范围触发器齐平 */
 .qc-cs-ov-tools .sg-select { flex: none; height: 32px; padding: 0 12px; border: 1px solid #e4e8ef; border-radius: 8px; background: #fff; }
 .qc-cs-ov-tools .sg-select :deep(.bselect-trigger) { font-size: 12px; color: #445066; }
-/* 不挂标签后四条件等宽 170px：高 32px/白底/8 圆角/12px 字全同，与客服搜索盒完全一致 */
-.qc-cs-ov-tools .sg-select.qc-cs-cos-sel,
+/* 平台/接待类型两条件等宽 170px：高 32px/白底/8 圆角/12px 字全同，与时间范围触发器齐平（公司/客服姓名条件已下线） */
 .qc-cs-ov-tools .sg-select.qc-cs-plat-sel,
 .qc-cs-ov-tools .sg-select.qc-cs-rt-sel { width: 170px; }
-.qc-cs-ov-tools .sg-inputwrap.qc-cs-agent-sel { width: 170px; flex: none; }
-.qc-cs-ov-tools .sg-input { height: 32px; border: 1px solid #e4e8ef; border-radius: 8px; background: #fff; font-size: 12px; color: #445066; }
-.qc-cs-ov-tools .sg-input::placeholder { color: var(--color-placeholder); font-size: 12px; }
 .qc-cs-page-title { font-size: 16px; font-weight: 700; color: #232b3a; }
 /* 二级列表标题行：页标题（独立二级路由，无返回钮） */
 .qc-cs-list-head { margin-bottom: 12px; }
-/* 明细六列定宽栅格（fixed 布局列序恒定），复合列不被自动布局撑出空白 */
-.qc-cs-table.qc-rv-table th:nth-child(1) { width: 18%; }
+/* 接待明细筛选五条件（公司/组别/客服/平台/接待类型）＋查询按钮：宽视口五条件等分＋末列自适应按钮，窄视口沿用全局两列回绕 */
+@media (min-width: 1301px) { .qc-cs-page .sg-filter .sg-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; } }
+/* 查询按钮格：无标签，底边与同行控件对齐；按钮实心主色，hover 提亮（同模块 .btn.primary 口径） */
+.qc-cs-page .sg-field-action { display: flex; align-items: flex-end; }
+.qc-cs-page .sg-query-btn { height: 40px; padding: 0 26px; border: none; border-radius: 10px; background: var(--color-primary); color: #fff; font-size: var(--fs-base); font-weight: var(--fw-medium); cursor: pointer; white-space: nowrap; transition: background 0.15s; }
+.qc-cs-page .sg-query-btn:hover { background: var(--color-primary-hover); }
+/* 明细五列定宽栅格（fixed 布局列序恒定，公司并入名称副行）：名称/组别/售后数据/标签数据/操作 */
+.qc-cs-table.qc-rv-table th:nth-child(1) { width: 24%; }
 .qc-cs-table.qc-rv-table th:nth-child(2) { width: 12%; }
-.qc-cs-table.qc-rv-table th:nth-child(3) { width: 20%; }
-.qc-cs-table.qc-rv-table th:nth-child(4) { width: 12%; }
-.qc-cs-table.qc-rv-table th:nth-child(5) { width: 24%; }
-.qc-cs-table.qc-rv-table th:nth-child(6) { width: 14%; }
+.qc-cs-table.qc-rv-table th:nth-child(3) { width: 22%; }
+.qc-cs-table.qc-rv-table th:nth-child(4) { width: 26%; }
+.qc-cs-table.qc-rv-table th:nth-child(5) { width: 16%; }
 /* 列表单元格字号统一走规范 token（12px 表体，主文 medium/#445066，副行 #8891a2） */
 .qc-cs-name { font-size: var(--fs-aux); font-weight: var(--fw-medium); color: var(--color-text-2); line-height: 20px; }
 .qc-cs-sub { font-size: var(--fs-aux); color: #8891a2; line-height: 19px; }
 .qc-cs-cell { font-size: var(--fs-aux); color: var(--color-text-2); line-height: 20px; }
-/* 打标统计复合列：标签行独立、标签定宽贴最长标签（打标率），会话数已拆为独立列 */
-.qc-cs-info > div { font-size: var(--fs-aux); color: var(--color-text-2); line-height: 20px; white-space: nowrap; }
-.qc-cs-info .lb { display: inline-block; width: 48px; color: #8891a2; }
+/* 售后数据复合列：静默/非静默/无需打标三行（标签定宽贴最长四字「无需打标」＋值，逐行左对齐） */
+.qc-cs-info > div { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-aux); color: var(--color-text-2); line-height: 20px; white-space: nowrap; }
+.qc-cs-info .lb { flex: none; width: 52px; color: #8891a2; }
+.qc-cs-info b { font-weight: var(--fw-semibold); color: #1f2329; font-variant-numeric: tabular-nums; }
+/* 标签数据复合列：指标含义由列头同行一次性说明（浅灰小字「打标数／打标率」，不另起子表头行），
+   表体仅 scope＋两值定宽右对齐成列（先数后率，率带%着色：非静默 primary／静默 slate） */
+.qc-cs-tag-hint { font-size: 11px; font-weight: 400; color: #a3aab8; }
+.qc-cs-info .qc-cs-tag-row { gap: 12px; }
+.qc-cs-tag-row .scope { flex: none; width: 40px; color: #8891a2; }
+.qc-cs-tag-row .cnt { flex: none; width: 56px; text-align: right; }
+.qc-cs-tag-row .rt { flex: none; width: 48px; text-align: right; }
+.qc-cs-tag-row .rt.rt-non { color: var(--color-primary); }
+.qc-cs-tag-row .rt.rt-silent { color: #5b6472; }
+
+/* 各公司打标数据：合计横幅（承接原客服指标总览聚合与钻取）＋每行两公司复合卡阵（搜索＋限高内滚动，十公司可浏览）＋右侧公司占比饼图。
+   卡＝身份色点/名称/副行＋会话数大号＋无需打标＋非静默打标·未打标双格（数·率同置＋占比条）＋静默打标脚行；点公司卡下钻组别卡（标题返回钮）。
+   白底描边轻阴影（不挂 .flat-card，避开面板灰底瓦）；合计横幅边缘微渐变区分聚合粒度；打标/未打标双格中缝发丝线分隔 */
+.qc-cs-company { min-width: 0; container-type: inline-size; }
+.qc-cs-company .qc-sec-head { margin-bottom: 10px; }
+/* 标题行：左标题（或返回钮+公司名）＋右公司/组别搜索入口 */
+.co-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.co-search { flex: none; display: inline-flex; align-items: center; gap: 6px; width: 220px; height: 32px; padding: 0 10px; background: #fff; border: 1px solid #e4e8ef; border-radius: 8px; transition: border-color 0.15s, box-shadow 0.15s; }
+.co-search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.1); }
+.co-search-ico { flex: none; color: #8891a2; }
+.co-search-input { flex: 1; min-width: 0; border: none; outline: none; background: none; font-size: 12px; color: var(--color-text-2); }
+.co-search-input::placeholder { color: #a3aab8; }
+.co-search-clear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; background: #eef1f6; color: #8891a2; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.co-search-clear:hover { background: #e2e7f0; color: #445066; }
+/* 合计横幅：左身份块＋右六指标横排（发丝竖线分隔），率带进度条；主色微渐变＋主色描边；非静默指标可点跳售后单 */
+.co-sum {
+  display: flex; align-items: center;
+  background: radial-gradient(ellipse at top left, var(--color-primary-light-2) 0%, #fff 62%);
+  border: 1px solid #d7e2fb; border-radius: 12px; box-shadow: 0 8px 28px rgba(26, 34, 56, 0.045);
+  padding: 14px 18px; margin-bottom: 12px;
+}
+.co-sum-id { display: flex; flex-direction: column; gap: 3px; flex: none; min-width: 148px; padding-right: 18px; }
+.co-sum-name { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: #202532; line-height: 20px; }
+.co-sum-meta { font-size: 12px; color: #8891a2; line-height: 16px; }
+/* 指标单元：小标签上＋值下；横幅发丝竖线分隔；会话数大号、合计横幅会话数着主色 */
+.co-m { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; padding: 0 18px; }
+.co-sum .co-m { border-left: 1px solid #f0f3f7; }
+.co-m > i, .co-m-lb > i { font-style: normal; font-size: 11px; color: #8891a2; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.co-m-lb { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.co-noneed-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; color: #a3aab8; cursor: help; transition: color 0.15s; }
+.co-noneed-ico:hover { color: var(--color-primary); }
+.co-m > b { font-size: 16px; font-weight: 600; color: #1f2329; line-height: 20px; font-variant-numeric: tabular-nums; }
+.co-m-sess > b { font-size: 22px; line-height: 26px; }
+.co-sum .co-m-sess > b { color: var(--color-primary); }
+.co-m > b.co-noneed { color: #f0a02c; }
+.co-m-rate > b.co-rate-silent { color: #5b6472; }
+.co-m-rate > b.co-rate-non { color: var(--color-primary); }
+/* 横幅可点指标：悬浮标签与值着主色，承接原总览卡钻取语义 */
+.co-m-click { cursor: pointer; }
+.co-m-click:hover > b, .co-m-click:hover > i { color: var(--color-primary); }
+.co-bar { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: #eef1f6; overflow: hidden; }
+.co-bar > i { display: block; height: 100%; border-radius: 2px; background: #5b6472; transition: width 0.4s ease; }
+.co-bar.co-bar-non > i { background: var(--color-primary); }
+/* 双列：左公司复合卡阵自适应＋右占比饼图定宽 320px；窄容器（<1120px）纵向堆叠饼图移至下方 */
+.co-body { display: flex; gap: 14px; align-items: stretch; }
+/* 公司/组别卡阵：每行两卡，限高内滚动（自定义滚动条），十公司不撑长页面 */
+.co-cards { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; max-height: 520px; overflow-y: auto; padding: 2px 6px 2px 2px; scrollbar-width: thin; scrollbar-color: #c7d6fb #f5f8ff; }
+.co-cards::-webkit-scrollbar { width: 8px; height: 8px; }
+.co-cards::-webkit-scrollbar-track { background: #f5f8ff; border-radius: 4px; }
+.co-cards::-webkit-scrollbar-thumb { background: #c7d6fb; border-radius: 4px; }
+.co-cards::-webkit-scrollbar-thumb:hover { background: var(--color-primary); }
+.co-cards-empty { grid-column: 1 / -1; padding: 28px 0; text-align: center; font-size: 13px; color: var(--color-text-3); }
+/* 复合公司卡：白底描边轻阴影（同合计横幅语言）；头身份行＋会话/无需打标基线＋打标·未打标双格（数·率同置＋占比条）＋静默打标脚行 */
+.co-card { display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid #e8ebf1; border-radius: 12px; box-shadow: 0 6px 20px rgba(26, 34, 56, 0.04); padding: 10px 13px; transition: box-shadow 0.18s, border-color 0.18s, transform 0.18s; }
+.co-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.co-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.co-card-name { flex: none; max-width: 62%; font-size: 13px; font-weight: 600; color: #202532; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-card-meta { flex: 1; min-width: 0; font-size: 11px; color: #8891a2; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-card-go { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 500; color: #1f2329; opacity: 0; transition: opacity 0.15s, color 0.15s; }
+.co-card-go svg { width: 12px; height: 12px; }
+.co-card-drill { cursor: pointer; }
+.co-card-drill:hover { border-color: #c7d6fb; box-shadow: 0 10px 28px rgba(26, 34, 56, 0.09); transform: translateY(-1px); }
+.co-card-drill:hover .co-card-go { opacity: 1; color: var(--color-primary); }
+/* 组别卡（不可下钻）右上悬浮「明细」纯文字钮：默认黑、悬浮蓝，点击代入公司＋组别跳接待明细；卡体本身不可点 */
+.co-card-detail { flex: none; font-size: 12px; font-weight: 500; color: #1f2329; opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 0.15s, color 0.15s; }
+.co-card:hover .co-card-detail { opacity: 1; pointer-events: auto; }
+.co-card-detail:hover { color: var(--color-primary); }
+/* 基线：接待会话数（大号）＋无需打标，左对齐两格；两格数值行高一致（22px）使列等高，flex-end 下标签顶缘与数值底缘同时对齐 */
+.co-card-base { display: flex; align-items: flex-end; gap: 16px; padding-bottom: 6px; border-bottom: 1px solid #f0f3f7; }
+.co-card-base .co-m { flex: none; padding: 0; gap: 2px; }
+.co-card-base .co-m > b { font-size: 15px; line-height: 22px; }
+.co-card-base .co-m-sess > b { font-size: 18px; line-height: 22px; }
+/* 打标·未打标双格：各「数·率」同格并置＋占比条；两格等分，中缝发丝线 */
+.co-card-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.co-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 0 12px; }
+.co-cell:first-child { padding-left: 0; border-right: 1px solid #f0f3f7; }
+.co-cell:last-child { padding-right: 0; }
+.co-cell > i { font-style: normal; font-size: 11px; color: #8891a2; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.co-cell-v { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.co-cell-v > b { font-size: 15px; font-weight: 600; color: #1f2329; line-height: 19px; font-variant-numeric: tabular-nums; }
+.co-cell-v > em { font-style: normal; font-size: 12px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; }
+.co-rate-non { color: var(--color-primary); }
+.co-rate-un { color: #fa8c16; }
+.co-card .co-bar { margin-top: 2px; }
+.co-bar-un > i { background: #fa8c16; }
+/* 静默打标脚行：数·率 inline＋占比条占满余宽 */
+.co-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid #f0f3f7; }
+.co-card-foot > i { flex: none; font-style: normal; font-size: 11px; color: #8891a2; line-height: 15px; }
+.co-card-foot > b { flex: none; font-size: 13px; font-weight: 600; color: #1f2329; line-height: 17px; font-variant-numeric: tabular-nums; }
+.co-card-foot > em { flex: none; font-style: normal; font-size: 12px; font-weight: 600; line-height: 16px; color: #5b6472; font-variant-numeric: tabular-nums; }
+.co-card-foot .co-bar { flex: 1; margin-top: 0; margin-left: 4px; }
+.co-bar-silent > i { background: #5b6472; }
+.co-total-badge { flex: none; margin-left: 2px; padding: 1px 7px; font-size: 11px; font-weight: 500; color: var(--color-primary); background: var(--color-primary-light); border-radius: 5px; }
+/* 右侧占比饼图栏：白底描边轻阴影（同卡阵语言）；标题＋指标切换胶囊一行，下方环形饼＋全宽图例（直标数值·占比，限高内滚） */
+.co-pie { flex: none; width: 320px; display: flex; flex-direction: column; background: #fff; border: 1px solid #e8ebf1; border-radius: 12px; box-shadow: 0 6px 20px rgba(26, 34, 56, 0.04); padding: 12px 14px; }
+.co-pie-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.co-pie-title { flex: none; font-size: 13px; font-weight: 600; color: #202532; }
+.co-pie-head :deep(.co-pie-sel) { flex: none; width: 150px; height: 30px; padding: 0 10px; border: 1px solid #e4e8ef; border-radius: 8px; background: #fff; }
+.co-pie-head :deep(.co-pie-sel .bselect-trigger) { font-size: 12px; color: #445066; }
+/* 饼图竖排：环形居顶＋图例全宽列于下方（覆盖全局横排定宽图例），十公司长名直标不糊 */
+.co-pie :deep(.pie-wrap) { flex-direction: column; align-items: stretch; gap: 12px; }
+.co-pie :deep(.pie-svg) { align-self: center; flex: none; }
+.co-pie :deep(.pie-legend) { flex-direction: column; flex-wrap: nowrap; width: auto; max-height: 232px; gap: 5px; overflow-y: auto; padding: 2px 6px 2px 2px; scrollbar-width: thin; scrollbar-color: #c7d6fb #f5f8ff; }
+.co-pie :deep(.pie-legend)::-webkit-scrollbar { width: 8px; height: 8px; }
+.co-pie :deep(.pie-legend)::-webkit-scrollbar-track { background: #f5f8ff; border-radius: 4px; }
+.co-pie :deep(.pie-legend)::-webkit-scrollbar-thumb { background: #c7d6fb; border-radius: 4px; }
+.co-pie :deep(.pie-legend)::-webkit-scrollbar-thumb:hover { background: var(--color-primary); }
+.co-pie :deep(.pie-leg) { width: 100%; white-space: nowrap; font-size: 12px; }
+.co-pie :deep(.pie-leg-v) { margin-left: auto; padding-left: 10px; color: var(--color-text-3); font-variant-numeric: tabular-nums; }
+/* 窄视口：合计横幅内边距收敛、搜索收窄 */
+@media (max-width: 1100px) {
+  .co-sum { padding: 12px; }
+  .co-sum-id { min-width: 120px; padding-right: 12px; }
+  .co-sum .co-m { padding: 0 12px; }
+  .co-search { width: 180px; }
+}
+/* 窄容器：饼图移至卡阵下方全宽（容器查询按公司块实宽判定，非视口）；卡阵仍每行两卡，饼图组居中收敛 */
+@container (max-width: 1120px) {
+  .co-body { flex-direction: column; }
+  .co-cards { flex: none; width: 100%; max-height: 460px; }
+  .co-pie { width: auto; }
+  .co-pie :deep(.pie-wrap) { max-width: 420px; margin: 0 auto; }
+}
+/* 极窄容器：卡阵退化为单列，避免双格挤压 */
+@container (max-width: 560px) {
+  .co-cards { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* 售后接待趋势（与编码排行同行等分）：节头间距 */
 .qc-cs-trend { min-width: 0; }
 .qc-cs-trend .qc-sec-head { margin-bottom: 8px; }
-
-/* 已打标/未打标卡：值右侧关联客服数胶囊（有已打标/未打标会话的客服人数） */
-.qc-cs-kpi-v { display: flex; align-items: center; gap: 10px; }
-.qc-cs-kpi-agents { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--color-text-3); cursor: default; }
-.qc-cs-kpi-agents b { font-size: 13px; font-weight: 600; color: var(--color-text-1); font-variant-numeric: tabular-nums; }
 
 /* 趋势 + 编码排行同行等分；类型排行已移至总览下方全宽 */
 .qc-cs-trendrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }

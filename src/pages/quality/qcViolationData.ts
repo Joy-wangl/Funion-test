@@ -1,6 +1,7 @@
 /* ---------- 品控-线上 · 违规监控 数据模块 ----------
    口径来源：拼多多问题梳理.xlsx / 问题梳理-淘系10.16.xlsx / 抖音.xlsx ＋各平台规则中心。
    三平台违规规则高度共通，此处归一为 10 个违规大类 × 小类，处置结果 7 档，供看板与列表统一消费。 ---------- */
+import { shallowRef } from 'vue';
 import type { Platform } from './data';
 
 /** 系列编码 ＋ 该系列在此商品ID下的商品编码 */
@@ -147,6 +148,9 @@ export const vioPlatGroup = (p: Platform): VioPlatGroup | null => {
   if (p === '拼多多') return '拼多多';
   return null;
 };
+
+/* ---------- 违规记录 跳转种子：店铺销量影响分析「查看详情」带入店铺名并放宽时间窗到全年（该店全部记录可见）；消费后即清空 ---------- */
+export const vioJumpSeed = shallowRef<{ shopName: string } | null>(null);
 
 /* ---------- 整改建议（按违规大类，直接服务「基于原因去整改」目标） ---------- */
 export const VIO_FIX_ADVICE: Record<string, string[]> = {

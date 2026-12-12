@@ -7,10 +7,13 @@ import { type StStrategy } from './strategyData';
 const props = defineProps<{ editData?: StStrategy }>();
 const emit = defineEmits<{ (e: 'back'): void }>();
 
-/* 策略表单：平台（通用/视频号/淘宝）驱动区块 */
+/* 策略表单：平台（通用/视频号/淘宝）+ 淘宝活动参与状态驱动区块 */
 interface StForm {
   platform: string;
   name: string;
+  joinActivity: string;
+  activity: string;
+  autoEnroll: string;
   skuPricingMode: 'rate' | 'profit';
   rateValue: string;
   publishMode: string;
@@ -28,6 +31,9 @@ const buildFormFromStrategy = (s: StStrategy): StForm => {
   return {
     platform: mapPlatform(s.type),
     name: s.name,
+    joinActivity: s.joinActivity === '否' ? '否' : '是',
+    activity: s.activityType === '秒杀' ? '秒杀' : '顺买',
+    autoEnroll: '是',
     skuPricingMode: s.mode.includes('利润') && !s.mode.includes('利润率') ? 'profit' : 'rate',
     rateValue: s.rate.replace(/[^0-9.]/g, ''),
     publishMode: '放入仓库',
@@ -37,6 +43,9 @@ const buildFormFromStrategy = (s: StStrategy): StForm => {
 const defaultForm: StForm = {
   platform: '全平台通用',
   name: '',
+  joinActivity: '是',
+  activity: '顺买',
+  autoEnroll: '是',
   skuPricingMode: 'rate',
   rateValue: '',
   publishMode: '放入仓库',
@@ -52,8 +61,11 @@ watch(() => props.editData, (s) => {
   formErr.value = {};
 }, { immediate: true });
 
+const isTaobao = computed(() => form.value.platform === '淘宝');
 const isShipinhao = computed(() => form.value.platform === '视频号');
 const isUniversal = computed(() => form.value.platform === '全平台通用');
+const joinAct = computed(() => form.value.joinActivity === '是');
+const actPricing = computed(() => isTaobao.value && joinAct.value);
 /* 上架方式：淘宝/通用=放入仓库/直接上架；视频号=放入草稿箱/直接上架 */
 const publishModes = computed(() => (isShipinhao.value ? ['放入草稿箱', '直接上架'] : ['放入仓库', '直接上架']));
 /* 切平台时仓库/草稿箱同义互换，避免单选失配 */
@@ -75,6 +87,8 @@ const save = () => {
 };
 
 const PLATFORM_OPTIONS = ['全平台通用', '视频号', '淘宝'];
+const YES_NO = ['是', '否'];
+const ACTIVITY_OPTIONS = ['顺买', '秒杀'];
 </script>
 
 <template>
@@ -110,25 +124,54 @@ const PLATFORM_OPTIONS = ['全平台通用', '视频号', '淘宝'];
           </div>
         </div>
 
-        <!-- 定价规则 -->
+        <!-- 活动配置（淘宝） -->
+        <div v-if="isTaobao" class="st-sec">
+          <div class="st-sec-t">活动配置</div>
+          <div class="st-row-2">
+            <div class="st-col">
+              <label class="st-lb"><span class="st-req">*</span>是否参与活动</label>
+              <BubbleSelect class-name="st-sel" :options="YES_NO" :value="form.joinActivity" @change="(v: string) => (form.joinActivity = v)" />
+            </div>
+            <div v-if="joinAct" class="st-col">
+              <label class="st-lb"><span class="st-req">*</span>选择活动</label>
+              <BubbleSelect class-name="st-sel" :options="ACTIVITY_OPTIONS" :value="form.activity" @change="(v: string) => (form.activity = v)" />
+            </div>
+          </div>
+          <div v-if="joinAct" class="st-row">
+            <label class="st-lb"><span class="st-req">*</span>自动报入活动</label>
+            <div class="st-inline">
+              <BubbleSelect class-name="st-sel" :options="YES_NO" :value="form.autoEnroll" @change="(v: string) => (form.autoEnroll = v)" />
+              <span class="st-info">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+                <span class="st-info-pop">商品符合条件后将自动报入活动</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 定价规则（活动/常规） -->
         <div class="st-sec">
-          <div class="st-sec-t">常规商品定价规则</div>
-          <div class="st-desc">配置定价规则后，使用该策略上架的商品发布时，产品售价将按照配置的利润/利润率进行定价</div>
+          <div class="st-sec-t">{{ actPricing ? '活动商品定价规则' : '常规商品定价规则' }}</div>
+          <div class="st-desc">
+            {{ actPricing
+              ? '配置定价规则后，使用该策略上架的商品上架或报名活动时，活动价将按照配置的利润/利润率进行定价，产品售价按照活动折扣比例反推(顺买：活动售价*10/秒杀：活动售价*6)'
+              : '配置定价规则后，使用该策略上架的商品发布时，产品售价将按照配置的利润/利润率进行定价' }}
+          </div>
           <div class="st-row">
-            <label class="st-lb"><span class="st-req">*</span>SKU定价方式</label>
+            <label class="st-lb"><span class="st-req">*</span>{{ actPricing ? 'SKU报活动定价方式' : 'SKU定价方式' }}</label>
             <div class="st-cards">
               <label class="st-card" :class="{ on: form.skuPricingMode === 'rate' }">
                 <input type="radio" name="sku-mode" :checked="form.skuPricingMode === 'rate'" @change="form.skuPricingMode = 'rate'; formErr.rateValue = undefined" />
                 <div class="st-card-c">
                   <span class="st-card-t">控利润率</span>
-                  <span class="st-card-d">设置商品SKU售价时将保持所配置的利润率</span>
+                  <span class="st-card-d">{{ actPricing ? '设置商品SKU活动价时将保持所配置的利润率' : '设置商品SKU售价时将保持所配置的利润率' }}</span>
                 </div>
               </label>
               <label class="st-card" :class="{ on: form.skuPricingMode === 'profit' }">
                 <input type="radio" name="sku-mode" :checked="form.skuPricingMode === 'profit'" @change="form.skuPricingMode = 'profit'; formErr.rateValue = undefined" />
                 <div class="st-card-c">
                   <span class="st-card-t">控利润</span>
-                  <span class="st-card-d">设置商品SKU售价时将保持所配置的利润</span>
+                  <span class="st-card-d">{{ actPricing ? '设置商品SKU活动价时将保持所配置的利润' : '设置商品SKU售价时将保持所配置的利润' }}</span>
                 </div>
               </label>
             </div>
@@ -269,6 +312,40 @@ const PLATFORM_OPTIONS = ['全平台通用', '视频号', '淘宝'];
 
 .st-row-2:last-child {
   margin-bottom: 0;
+}
+
+/* 控件+信息图标内联 */
+.st-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-3, #8b92a1);
+  cursor: help;
+}
+
+.st-info-pop {
+  display: none;
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  background: var(--color-text, #202532);
+  color: #fff;
+  font-size: var(--fs-aux, 12px);
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 8px);
+  white-space: nowrap;
+}
+
+.st-info:hover .st-info-pop {
+  display: block;
 }
 
 .st-lb {

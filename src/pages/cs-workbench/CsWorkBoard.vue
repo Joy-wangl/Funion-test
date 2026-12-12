@@ -593,10 +593,10 @@ const optShopScores = computed(() => {
   if (s.deliver != null) arr.push({ k: '发货体验分', v: s.deliver });
   return arr;
 });
-/* 放宽售后阶段按店铺区分：达到指标后结束（目标分值，开放式无结束日）；active=false 时该店铺未处于放宽售后阶段 */
-const SHOP_LOOSE: Record<string, { active: boolean; plan: string; endMode: string; metric: string; target: number; start: string }> = {
+/* 放宽售后阶段按店铺区分：达到指标后结束（目标分值，开放式无结束日）／周期内优化（固定起止周期）；active=false 时该店铺未处于放宽售后阶段 */
+const SHOP_LOOSE: Record<string, { active: boolean; plan: string; endMode: string; metric: string; target: number; start: string; end?: string }> = {
   'PDD-6033': { active: true, plan: '放宽售后', endMode: '达到指标后结束', metric: '店铺体验分', target: 4.6, start: '2026-05-06' },
-  'TB-2063': { active: true, plan: '放宽售后', endMode: '达到指标后结束', metric: '店铺体验分', target: 4.6, start: '2026-05-06' },
+  'TB-2063': { active: true, plan: '放宽售后', endMode: '周期内优化', metric: '店铺体验分', target: 4.6, start: '2026-10-01', end: '2026-11-30' },
   'KS-5036': { active: true, plan: '放宽售后', endMode: '达到指标后结束', metric: '物流分', target: 4.6, start: '2026-09-01' },
   'TB-2088': { active: true, plan: '放宽售后', endMode: '达到指标后结束', metric: '服务分', target: 4.4, start: '2026-08-12' },
 };
@@ -611,6 +611,16 @@ const GOODS_EXP: Record<string, { expScore: number; grade: string; mines: { name
   K006: { expScore: 4.2, grade: 'B', mines: [ { name: '偏重/脚感硬', n: 8 }, { name: '色差/与描述不符', n: 5 } ] },
 };
 const optGoods = computed(() => ({ name: sessionProduct.value?.name ?? '', ...(GOODS_EXP[props.session.productId] ?? GOODS_EXP.K001) }));
+/* 商品优化阶段：与店铺放宽售后条同源的两种结束样式——达标后优化结束（开放式目标分）／周期内优化（固定起止）；
+   按商品事实展示（不随会话优化类型隐藏），active=false 即该商品无在途商品优化任务 */
+const GOODS_OPT: Record<string, { active: boolean; plan: string; endMode: string; metric: string; target: number; start: string; end?: string }> = {
+  K001: { active: true, plan: '放宽售后', endMode: '达标后优化结束', metric: '商品体验分', target: 4.6, start: '2026-05-06' },
+  K002: { active: true, plan: '商品优化', endMode: '周期内优化', metric: '商品体验分', target: 0, start: '2026-10-12', end: '2026-12-10' },
+  K003: { active: true, plan: '商品优化', endMode: '周期内优化', metric: '商品体验分', target: 0, start: '2026-10-01', end: '2026-11-30' },
+  K006: { active: true, plan: '放宽售后', endMode: '达标后优化结束', metric: '商品体验分', target: 4.5, start: '2026-09-15' },
+};
+const optGoodsStage = computed(() => GOODS_OPT[props.session.productId] ?? { active: false, plan: '', endMode: '', metric: '', target: 0, start: '' });
+const cycleDays = (start: string, end: string) => Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1;
 /* 评分段默认折叠（上午定稿口径）：收起仅留店铺分标签行＋徽章＋前两枚分值卡，展开还原阶段条与商品分全量 */
 const optExpanded = ref(false);
 const optShownScores = computed(() => (optExpanded.value ? optShopScores.value : optShopScores.value.slice(0, 2)));
@@ -669,10 +679,11 @@ const optShownScores = computed(() => (optExpanded.value ? optShopScores.value :
               <div class="v">{{ m.v.toFixed(2) }}</div>
             </div>
           </div>
-          <!-- 放宽售后阶段＝店铺优化任务下发的处置口径（不常驻） -->
-          <div v-if="optExpanded && session.optKind === 'shop' && optLoose.active" class="cwb-opt-loose">
+          <!-- 放宽售后阶段＝店铺优化任务下发的处置口径（不常驻）；周期态换琥珀色带起止周期 -->
+          <div v-if="optExpanded && session.optKind === 'shop' && optLoose.active" class="cwb-opt-loose" :class="{ cycle: !!optLoose.end }">
             <div class="cwb-opt-loose-h">{{ optLoose.plan }}阶段 · {{ optLoose.endMode }}</div>
-            <div class="cwb-opt-loose-b">目标 {{ optLoose.metric }} ≥ {{ optLoose.target.toFixed(2) }} 分 · {{ optLoose.start }} 起至今</div>
+            <div v-if="optLoose.end" class="cwb-opt-loose-b">优化周期 {{ optLoose.start }} ~ {{ optLoose.end }} · 共 {{ cycleDays(optLoose.start, optLoose.end) }} 天</div>
+            <div v-else class="cwb-opt-loose-b">目标 {{ optLoose.metric }} ≥ {{ optLoose.target.toFixed(2) }} 分 · {{ optLoose.start }} 起至今</div>
           </div>
         </div>
 
@@ -682,6 +693,12 @@ const optShownScores = computed(() => (optExpanded.value ? optShopScores.value :
           <div class="cwb-opt-goods">
             <div class="cwb-opt-goods-score">{{ optGoods.expScore.toFixed(1) }}</div>
             <div class="cwb-opt-goods-grade">{{ optGoods.grade }}</div>
+          </div>
+          <!-- 商品优化阶段：达标后优化结束（绿·开放式目标分）／周期内优化（琥珀·固定起止），仅有在途商品优化任务时展示 -->
+          <div v-if="optGoodsStage.active" class="cwb-opt-loose" :class="{ cycle: !!optGoodsStage.end }">
+            <div class="cwb-opt-loose-h">{{ optGoodsStage.plan }}阶段 · {{ optGoodsStage.endMode }}</div>
+            <div v-if="optGoodsStage.end" class="cwb-opt-loose-b">优化周期 {{ optGoodsStage.start }} ~ {{ optGoodsStage.end }} · 共 {{ cycleDays(optGoodsStage.start, optGoodsStage.end) }} 天</div>
+            <div v-else class="cwb-opt-loose-b">目标 {{ optGoodsStage.metric }} ≥ {{ optGoodsStage.target.toFixed(2) }} 分 · {{ optGoodsStage.start }} 起至今</div>
           </div>
           <!-- 安抚提示＋商品雷点＝体验分优化任务的接待指引（不常驻） -->
           <template v-if="session.optKind === 'exp'">

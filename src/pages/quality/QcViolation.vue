@@ -17,7 +17,7 @@ import {
   QC_VIOLATIONS, VIO_TYPES, VIO_TYPE_COLOR, VIO_SUB_BIG, vioSubsOf, vioSubColor,
   VIO_SEVERITY, VIO_SEVERITY_COLOR, VIO_BLOCK_SEVERITY,
   VIO_STATUS, VIO_STATUS_COLOR, VIO_PLAT_GROUPS, vioPlatGroup,
-  VIO_FIX_ADVICE, vioSeriesOf, type VioRecord, type VioSeries,
+  VIO_FIX_ADVICE, vioSeriesOf, vioJumpSeed, type VioRecord, type VioSeries,
 } from './qcViolationData';
 
 const props = defineProps<{ sub: 'board' | 'list' }>();
@@ -39,6 +39,16 @@ watch(() => props.sub, (s) => {
   tier.value = s;
   if (s === 'board' && ovSnap.value) { applied.value = { ...ovSnap.value }; draft.value = { ...ovSnap.value }; ovSnap.value = null; }
 });
+/* 跳转带入条件：店铺销量影响分析「查看详情」带店铺名，时间窗放宽到全年（该店全部记录可见）直入列表；消费后清空种子（侧栏直达不带筛选） */
+watch(vioJumpSeed, (s) => {
+  if (!s) return;
+  const next = { ...blankF(), shopName: s.shopName, range: { start: '2026-01-01', end: '2026-12-31' } };
+  draft.value = { ...next };
+  applied.value = { ...next };
+  tier.value = 'list';
+  emit('nav', 'list');
+  vioJumpSeed.value = null;
+}, { immediate: true });
 watch(draft, (v) => { applied.value = { ...v }; }, { deep: true });
 
 const PLATFORM_OPTIONS = ['全部', ...VIO_PLAT_GROUPS] as string[];

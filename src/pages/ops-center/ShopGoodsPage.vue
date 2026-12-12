@@ -8,7 +8,7 @@ import MoreActions from '../../components/MoreActions.vue';
 import Modal from '../../components/Modal.vue';
 import { pushToast } from '../../components/toast';
 import { PLATFORM_LOGO } from './data';
-import { sgProducts, SG_CHIPS, JM_CHIPS, SG_STATUS_META, sgRowActions, SG_OFF_FAIL_TYPES, SG_OFF_GROUP, SG_OFF_GROUPS, sgWarnType, sgSales7, sgPrev7Avg, getSgDetail, sgHasPriceRecord } from './shopGoodsData';
+import { sgProducts, SG_CHIPS, JM_CHIPS, SG_STATUS_META, sgRowActions, SG_OFF_FAIL_TYPES, SG_OFF_GROUP, SG_OFF_GROUPS, sgWarnType, sgSales7, sgPrev7Avg, getSgDetail, sgHasPriceRecord, sgActOf } from './shopGoodsData';
 import { PUB_PLATFORMS, requestPubCreateForGoods, type PubPlatform } from '../code-kb/materialPubData';
 import type { SgProduct, SgTab } from './shopGoodsData';
 import QuickSkuModal, { mkVal } from './QuickSkuModal.vue';
@@ -443,6 +443,8 @@ const cfMain = useColField('shopGoods', {
   },
   fields: [
     { key: 'status', label: '商品状态', width: 260 },
+    { key: 'actInfo', label: '活动信息', width: 200 },
+    { key: 'ctrlMode', label: '控制模式', width: 220 },
     { key: 'strategy', label: '商品策略', width: 260 },
     { key: 'trend', label: '销量趋势', width: 260 },
     { key: 'pub', label: '发布信息', width: 260 },
@@ -699,6 +701,14 @@ const onTab = (t: SgTab) => {
                   >
                     {{ sgWarnType(p) }} <i class="sg-fail-i">i</i>
                   </div>
+                </td>
+                <td v-else-if="c.key === 'actInfo'" :class="cfMain.stickCls(c.key)" :style="cfMain.stickStyle(c.key)">
+                  <div class="sg-kv"><span class="sg-kv-l">报入活动：</span><b>{{ sgActOf(p).join }}</b></div>
+                  <div class="sg-kv"><span class="sg-kv-l">活动类型：</span><b>{{ sgActOf(p).type }}</b></div>
+                </td>
+                <td v-else-if="c.key === 'ctrlMode'" :class="cfMain.stickCls(c.key)" :style="cfMain.stickStyle(c.key)">
+                  <div class="sg-kv"><span class="sg-kv-l">控制模式：</span><b>{{ sgActOf(p).mode }}</b></div>
+                  <div class="sg-kv"><span class="sg-kv-l">利润设置：</span><b>{{ sgActOf(p).rate }}</b></div>
                 </td>
                 <td v-else-if="c.key === 'strategy'" :class="cfMain.stickCls(c.key)" :style="cfMain.stickStyle(c.key)">
                   <div class="sg-kv"><span class="sg-kv-l">发布策略：</span><b>{{ p.strategy }}</b></div>

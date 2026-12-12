@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue';
 import Modal from '../../components/Modal.vue';
 import {
   PLATFORM_PRESETS, auditWeightsKeyOf, scoreOf, gradeOf,
+  AUDIT_PLATS, loadSeriesPlatWeights, aggregateSeriesScore,
   type AuditDim, type AuditPlat, type AuditScope,
 } from './qcAuditData';
 import {
@@ -13,6 +14,7 @@ import {
   loadCfgMetrics, metricNameOf, hitSelLabel,
   type CfgDim, type CfgMetric,
 } from './qcMetricCfgData';
+import { SHOP_LOGO } from './qcOnlineData';
 
 const props = withDefaults(defineProps<{ plat: AuditPlat; scope?: AuditScope }>(), { scope: 'product' });
 
@@ -74,6 +76,34 @@ const total = computed(() => {
 const totalRounded = computed(() => Math.round(total.value));
 const grade = computed(() => gradeOf(totalRounded.value));
 
+/* ---------- 系列编码分·平台权重层汇总：平台分 → 有效权重（不出分平均分配）→ 系列总分 ---------- */
+const platWeights = ref<Record<AuditPlat, number>>(loadSeriesPlatWeights());
+const issuing = ref<Record<AuditPlat, boolean>>(Object.fromEntries(AUDIT_PLATS.map((p) => [p, true])) as Record<AuditPlat, boolean>);
+const fmt1 = (n: number) => Math.round(n * 10) / 10;
+/* 非当前平台：该平台已保存配置×示例值演算；当前平台随手动实际值（total）即时联动 */
+const demoPlatScore = (p: AuditPlat): number => {
+  const rs = loadCfgMetrics(p, props.scope);
+  const ds = loadDims(p);
+  let acc = 0;
+  let tw = 0;
+  for (const d of CFG_DIMS.filter((x) => rs.some((m) => m.dim === x))) {
+    const dr = rs.filter((m) => m.dim === d);
+    const iw = dr.reduce((a, m) => a + (m.weight || 0), 0);
+    if (!iw) continue;
+    const sc = dr.reduce((a, m) => a + scoreOf(m.demo ?? m.fullLine, m.fullLine, m.zeroLine) * (m.weight || 0), 0) / iw;
+    const w = ds[d as AuditDim] ?? 0;
+    acc += sc * w;
+    tw += w;
+  }
+  return tw ? fmt1(acc / tw) : 0;
+};
+const platEntries = computed(() => AUDIT_PLATS.map((p) => ({
+  plat: p,
+  score: issuing.value[p] ? (p === props.plat ? total.value : demoPlatScore(p)) : null,
+})));
+const agg = computed(() => aggregateSeriesScore(platWeights.value, platEntries.value));
+const aggGrade = computed(() => gradeOf(Math.round(agg.value.total ?? 0)));
+
 interface IndRow { id: string; name: string; sub: string; dtype: CfgMetric['dtype']; v: number; full: number; zero: number; s: number; w: number; weighted: number }
 /* 实际值/满分线/零分线单位随数据类型：命中问题＝次，真实数据＝% */
 const unitOf = (r: IndRow) => (r.dtype === '命中问题' ? '次' : '%');
@@ -131,6 +161,47 @@ const dimColor = (d: CfgDim) => CFG_DIM_COLOR[d];
         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.2" /><path d="M6.4 6.1a1.7 1.7 0 1 1 2.4 1.6c-.5.2-.8.6-.8 1.1v.3" /><path d="M8 11.1v.1" /></svg>
         计算方式说明
       </button>
+    </div>
+    <!-- 系列编码分：平台权重层汇总（平台分→有效权重→系列总分）；出分开关演算不出分权重平均分配 -->
+    <div v-if="scope === 'series'" class="qc-au-card">
+      <div class="qc-au-card-hd">
+        <span class="qc-au-card-t">系列总分汇总 · 平台权重层</span>
+        <span class="qc-au-tip">平台分取各平台已保存配置演算；切换「出分」可演算不出分平台的权重平均分配</span>
+      </div>
+      <table class="qc-au-tbl">
+        <thead>
+          <tr>
+            <th>平台</th>
+            <th style="width: 90px">平台分</th>
+            <th style="width: 90px">出分状态</th>
+            <th style="width: 100px">平台权重</th>
+            <th style="width: 150px">有效权重</th>
+            <th style="width: 100px">加权分</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="e in platEntries" :key="e.plat" :class="{ off: e.score == null }">
+            <td><span class="qc-au-platchip"><img class="plat-logo" :src="SHOP_LOGO[e.plat]" :alt="e.plat">{{ e.plat }}</span></td>
+            <td class="qc-au-mono"><b v-if="e.score != null">{{ e.score }}</b><span v-else>—</span></td>
+            <td>
+              <button type="button" class="qc-au-switch" :class="{ on: issuing[e.plat] }" :title="issuing[e.plat] ? '点击设为不出分' : '点击设为出分'" @click="issuing[e.plat] = !issuing[e.plat]"><i /></button>
+            </td>
+            <td class="qc-au-mono">{{ platWeights[e.plat] }}%</td>
+            <td class="qc-au-mono">{{ fmt1(agg.effective[e.plat]) }}%<span v-if="e.score != null && agg.share > 0" class="qc-au-dimrow-sub">含分摊 +{{ fmt1(agg.share) }}</span></td>
+            <td class="qc-au-mono">{{ e.score != null ? fmt1((e.score * agg.effective[e.plat]) / 100) : '—' }}</td>
+          </tr>
+          <tr class="qc-au-totalrow">
+            <td colspan="4">系列总分 = Σ 平台分 × 有效权重 ÷ 100<span v-if="agg.share > 0" class="qc-au-dimrow-sub">不出分平台权重已平均分配</span></td>
+            <td colspan="2" class="qc-au-mono">
+              <template v-if="agg.total != null">
+                <b :style="{ color: aggGrade.color }">{{ agg.total }}</b>
+                <span class="qc-au-tag" :style="{ background: `${aggGrade.color}1a`, color: aggGrade.color }">{{ aggGrade.name }}</span>
+              </template>
+              <span v-else>全平台不出分，系列不出分</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     <div class="qc-au-grid">
       <!-- 雷达图 -->
@@ -201,7 +272,7 @@ const dimColor = (d: CfgDim) => CFG_DIM_COLOR[d];
               </tr>
             </template>
             <tr class="qc-au-totalrow">
-              <td colspan="7">稽查总分 = {{ dimCalc.map((d) => `${d.score}×${d.w}%`).join(' + ') }}</td>
+              <td colspan="7">{{ scope === 'series' ? '平台分' : '稽查总分' }} = {{ dimCalc.map((d) => `${d.score}×${d.w}%`).join(' + ') }}</td>
               <td colspan="2" class="qc-au-mono">
                 <b :style="{ color: grade.color }">{{ total }} ≈ {{ totalRounded }}</b>
                 <span class="qc-au-tag" :style="{ background: `${grade.color}1a`, color: grade.color }">{{ grade.name }}</span>
@@ -232,8 +303,16 @@ const dimColor = (d: CfgDim) => CFG_DIM_COLOR[d];
           <span>维度分 × 总分权重 ÷ 10（例：80.7 × 50 ÷ 10 = 403.5，即维度行「加权」）</span>
         </div>
         <div class="qc-calc-frow">
-          <b>稽查总分</b>
+          <b>{{ scope === 'series' ? '平台分' : '稽查总分' }}</b>
           <span>（维度分1 × 总分权重1 + 维度分2 × 总分权重2 + …）÷ 维度权重合计</span>
+        </div>
+        <div v-if="scope === 'series'" class="qc-calc-frow">
+          <b>系列总分</b>
+          <span>（平台分1 × 有效权重1 + 平台分2 × 有效权重2 + …）÷ 100；平台分即该平台按上述口径算得的总分</span>
+        </div>
+        <div v-if="scope === 'series'" class="qc-calc-frow">
+          <b>不出分分配</b>
+          <span>不出分平台（无数据/未过出分门槛）的权重平均分配给其他出分平台，有效权重 = 平台权重 + 分摊份额；全平台不出分则系列不出分</span>
         </div>
       </div>
     </Modal>

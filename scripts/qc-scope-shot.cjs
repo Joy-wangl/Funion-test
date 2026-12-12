@@ -68,7 +68,7 @@ const OUT = 'D:/PM.funion/screenshots';
   console.log('series badrate weight=', serW, '| product badrate weight=', prodW);
 
   /* 4) 系列权重编辑：合计校验＋保存落 series 键；切回商品值不变 */
-  await page.click('.qc-au-sec:has(.qc-au-sec-t:text("权重配置")) .qc-au-headops button:has-text("编辑")');
+  await page.click('.qc-au-sec:has(.qc-au-sec-t:text-is("权重配置")) .qc-au-headops button:has-text("编辑")');
   await page.waitForTimeout(300);
   const dimInputs = page.locator('.qc-au-dim-ctrl input');
   await dimInputs.nth(0).fill('40');
@@ -114,7 +114,7 @@ const OUT = 'D:/PM.funion/screenshots';
   await page.waitForTimeout(300);
 
   /* 7) 编辑中切换维度守卫：取消阻断／确认放弃 */
-  await page.click('.qc-au-sec:has(.qc-au-sec-t:text("权重配置")) .qc-au-headops button:has-text("编辑")');
+  await page.click('.qc-au-sec:has(.qc-au-sec-t:text-is("权重配置")) .qc-au-headops button:has-text("编辑")');
   await page.waitForTimeout(200);
   page.once('dialog', (d) => d.dismiss());
   await page.click('.qc-mc-scope-seg button:has-text("商品分配置")');

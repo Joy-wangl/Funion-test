@@ -14,6 +14,7 @@ import CsWorkbench from './pages/cs-workbench/CsWorkbench.vue';
 import PublishProgress from './pages/ops-center/PublishProgress.vue';
 import GlobalMsgBell from './components/GlobalMsgBell.vue';
 import MaterialCenter from './pages/material-center/MaterialCenter.vue';
+import BeeAdsV2 from './pages/bee-v2/BeeAdsV2.vue';
 import ToastWrap from './components/ToastWrap.vue';
 import './App.css';
 
@@ -147,6 +148,12 @@ defineExpose({ toggleSidebar });
       <template v-else-if="activeTabKey === 'beezhitou'">
         <main class="app-content bee-embed">
           <iframe class="bee-frame" src="/蜜蜂智投-原型.html" title="蜜蜂智投" />
+        </main>
+      </template>
+      <!-- 蜜蜂投流v2：毛利口径双ROI＋智能停投（基于蜜蜂智投·商品卡投放数据模块） -->
+      <template v-else-if="activeTabKey === 'bee-ads-v2'">
+        <main class="app-content ac-standalone">
+          <BeeAdsV2 />
         </main>
       </template>
       <!-- 素材中心：顶栏注册应用（本体 VideoStudio，独立壳给足 flex 高度） -->

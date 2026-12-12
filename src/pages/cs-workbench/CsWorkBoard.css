@@ -1019,6 +1019,10 @@
 }
 .cwb-opt-loose-h { font-size: 12px; font-weight: 600; color: #2f7a4d; }
 .cwb-opt-loose-b { margin-top: 3px; font-size: 12px; color: #5a8a6c; }
+/* 周期内优化态：琥珀色同品控优化周期色带语言，与开放式达标绿条区分 */
+.cwb-opt-loose.cycle { background: #fff7e8; border-color: #ffe0b3; }
+.cwb-opt-loose.cycle .cwb-opt-loose-h { color: #d46b08; }
+.cwb-opt-loose.cycle .cwb-opt-loose-b { color: #a8763e; }
 
 .cwb-opt-goods {
   display: flex;

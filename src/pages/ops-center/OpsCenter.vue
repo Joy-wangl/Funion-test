@@ -24,15 +24,12 @@ import ShopLoginAlert from './ShopLoginAlert.vue';
 import RunningTaskBadge from './RunningTaskBadge.vue';
 import { shopAcctReq } from '../../components/globalMsgData';
 import { amOfflineCount } from '../permission/accountData';
-import MemberManagement from '../permission/MemberManagement.vue';
+import MemberMgmtV2 from '../permission/MemberMgmtV2.vue';
+import PostMgmtV2 from '../permission/PostMgmtV2.vue';
 import ShopManagement from '../permission/ShopManagement.vue';
 import PlatformBlacklistV1 from './PlatformBlacklistV1.vue';
 import PlatformBlacklistV2 from './PlatformBlacklistV2.vue';
 import AccountManagement from '../permission/AccountManagement.vue';
-import DepartmentManagement from '../permission/DepartmentManagement.vue';
-import RolePermission from '../permission/RolePermission.vue';
-import MemberPermissionPage from './MemberPermissionPage.vue';
-import OpsGroupManagement from '../permission/OpsGroupManagement.vue';
 import ReviewAppealPage from './ReviewAppealPage.vue';
 import CodeKbMaterial from '../code-kb/CodeKbMaterial.vue';
 import CollectTaskPage from '../code-kb/CollectTaskPage.vue';
@@ -57,15 +54,12 @@ type PageKey =
   | 'move'
   | 'strategy'
   | 'strategyForm'
-  | 'permMember'
+  | 'permMemberV2'
   | 'permShop'
   | 'platBlV1'
   | 'platBlV2'
   | 'permAcct'
-  | 'permDept'
-  | 'permRole'
-  | 'permRbac'
-  | 'permOpsGroup'
+  | 'permPostV2'
   | 'aiAssistant'
   | 'reviewAppeal'
   | 'codeKbMaterial'
@@ -154,11 +148,8 @@ const permItems: { name: string; target?: PageKey }[] = [
   { name: '全平台黑品管理V2', target: 'platBlV2' },
   { name: '店铺管理', target: 'permShop' },
   { name: '账号管理', target: 'permAcct' },
-  { name: '成员权限', target: 'permRbac' },
-  { name: '成员管理', target: 'permMember' },
-  { name: '部门管理', target: 'permDept' },
-  { name: '角色管理', target: 'permRole' },
-  { name: '运营组管理', target: 'permOpsGroup' },
+  { name: '成员管理v2', target: 'permMemberV2' },
+  { name: '岗位管理', target: 'permPostV2' },
 ];
 
 /* 收起态路由图标悬浮气泡：展示路由名称，有二级路由则展示，点击跳转对应页面 */
@@ -440,18 +431,11 @@ provide('opsGoodsLocate', onMsgJump);
           <section :class="pageCls('move')">
             <MovePage />
           </section>
-          <section :class="pageCls('permRbac')">
-            <MemberPermissionPage />
+          <section :class="pageCls('permMemberV2')">
+            <MemberMgmtV2 />
           </section>
-          <section :class="pageCls('permMember')">
-            <div class="page-header">
-              <div class="page-title">
-                <p>组织成员 · 角色与账号状态</p>
-              </div>
-            </div>
-            <div class="pm-page pm-embed">
-              <MemberManagement />
-            </div>
+          <section :class="pageCls('permPostV2')">
+            <PostMgmtV2 />
           </section>
           <section :class="pageCls('permShop')">
             <ShopManagement />
@@ -464,26 +448,6 @@ provide('opsGoodsLocate', onMsgJump);
           </section>
           <section :class="pageCls('permAcct')">
             <AccountManagement />
-          </section>
-          <section :class="pageCls('permDept')">
-            <div class="pm-page pm-embed">
-              <DepartmentManagement />
-            </div>
-          </section>
-          <section :class="pageCls('permRole')">
-            <div class="page-header">
-              <div class="page-title">
-                <p>角色分组与功能权限配置</p>
-              </div>
-            </div>
-            <div class="pm-page pm-embed">
-              <RolePermission />
-            </div>
-          </section>
-          <section :class="pageCls('permOpsGroup')">
-            <div class="pm-page pm-embed">
-              <OpsGroupManagement />
-            </div>
           </section>
           <section :class="pageCls('reviewAppeal')">
             <ReviewAppealPage />
